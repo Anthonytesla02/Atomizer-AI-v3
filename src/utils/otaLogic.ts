@@ -4,6 +4,9 @@ export interface OtaManifest {
   buildTime: string;
   releaseNotes: string;
   minNativeVersion: number;
+  runtimeVersion?: number;
+  channel?: string;
+  source?: 'auto-dist' | 'manual';
   bundleUrl: string;
   sha256: string;
   sizeBytes: number;
@@ -121,12 +124,28 @@ export function validateOtaManifest(raw: unknown): OtaManifest | null {
     if (sizeBytes <= 0 || sizeBytes > 180 * 1024 * 1024) return null;
   }
 
+  const runtimeVersion =
+    typeof obj.runtimeVersion === 'number' &&
+    Number.isFinite(obj.runtimeVersion) &&
+    obj.runtimeVersion >= 1
+      ? Math.floor(obj.runtimeVersion)
+      : minNativeVersion;
+  const channel =
+    typeof obj.channel === 'string' && isSafeVersionId(obj.channel)
+      ? obj.channel.trim()
+      : 'production';
+  const source =
+    obj.source === 'auto-dist' || obj.source === 'manual' ? obj.source : undefined;
+
   return {
     version: obj.version,
     buildId: obj.buildId,
     buildTime: typeof obj.buildTime === 'string' ? obj.buildTime : new Date().toISOString(),
     releaseNotes: typeof obj.releaseNotes === 'string' ? obj.releaseNotes.slice(0, 600) : '',
     minNativeVersion,
+    runtimeVersion,
+    channel,
+    ...(source ? { source } : {}),
     bundleUrl,
     sha256,
     sizeBytes,

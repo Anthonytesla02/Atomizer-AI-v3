@@ -1,6 +1,6 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { buildApiUrl, resolveApiBaseUrl } from './apiBase';
-import { APP_BUILD_ID, APP_VERSION, NATIVE_RUNTIME_VERSION } from './appVersion';
+import { APP_BUILD_ID, APP_VERSION, NATIVE_RUNTIME_VERSION, OTA_CHANNEL } from './appVersion';
 import {
   evaluateOtaUpdate,
   type OtaCheckResult,
@@ -50,6 +50,7 @@ export interface ActiveBundleSummary {
   source: 'builtin' | 'ota' | 'web';
   version: string;
   buildId: string;
+  channel: string;
   nativeVersionCode: number;
 }
 
@@ -57,10 +58,21 @@ export async function getActiveBundleInfo(): Promise<ActiveBundleSummary> {
   if (isNativeAndroidOtaAvailable()) {
     try {
       const info = await OtaUpdaterNative.getCurrentBundle();
+      const isOta = info.source === 'ota';
+      const hasStampedBuildId =
+        Boolean(APP_BUILD_ID) && APP_BUILD_ID !== 'dev-local' && APP_BUILD_ID !== 'builtin';
+      const resolvedBuildId = isOta
+        ? info.buildId || APP_BUILD_ID
+        : info.buildId && info.buildId !== 'builtin'
+          ? info.buildId
+          : hasStampedBuildId
+            ? APP_BUILD_ID
+            : 'builtin';
       return {
-        source: info.source === 'ota' ? 'ota' : 'builtin',
+        source: isOta ? 'ota' : 'builtin',
         version: info.version || APP_VERSION,
-        buildId: info.buildId || APP_BUILD_ID,
+        buildId: resolvedBuildId,
+        channel: OTA_CHANNEL,
         nativeVersionCode: info.nativeVersionCode || NATIVE_RUNTIME_VERSION,
       };
     } catch {
@@ -71,6 +83,7 @@ export async function getActiveBundleInfo(): Promise<ActiveBundleSummary> {
     source: isNativeAndroidOtaAvailable() ? 'builtin' : 'web',
     version: APP_VERSION,
     buildId: APP_BUILD_ID,
+    channel: OTA_CHANNEL,
     nativeVersionCode: NATIVE_RUNTIME_VERSION,
   };
 }
@@ -110,9 +123,15 @@ export async function checkForOtaUpdate(): Promise<OtaCheckResult> {
   const active = await getActiveBundleInfo();
   const manifestUrl = resolveOtaManifestUrl();
   const separator = manifestUrl.includes('?') ? '&' : '?';
-  const requestUrl = `${manifestUrl}${separator}t=${Date.now()}`;
+  const params = new URLSearchParams({
+    channel: active.channel,
+    runtimeVersion: String(active.nativeVersionCode || NATIVE_RUNTIME_VERSION),
+    platform: isNativeAndroidOtaAvailable() ? 'android' : 'web',
+    t: String(Date.now()),
+  });
+  const requestUrl = `${manifestUrl}${separator}${params.toString()}`;
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 10_000);
+  const timeout = window.setTimeout(() => controller.abort(), 25_000);
 
   const safeHost = (() => {
     try {

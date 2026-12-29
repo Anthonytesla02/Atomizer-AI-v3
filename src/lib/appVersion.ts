@@ -4,6 +4,8 @@ declare global {
   var __ATOMIZE_APP_VERSION__: string | undefined;
   // eslint-disable-next-line no-var
   var __ATOMIZE_BUILD_ID__: string | undefined;
+  // eslint-disable-next-line no-var
+  var __ATOMIZE_OTA_CHANNEL__: string | undefined;
 }
 
 export const APP_VERSION =
@@ -15,6 +17,11 @@ export const APP_BUILD_ID =
   typeof __ATOMIZE_BUILD_ID__ === 'string' && __ATOMIZE_BUILD_ID__
     ? __ATOMIZE_BUILD_ID__
     : 'dev-local';
+
+export const OTA_CHANNEL =
+  typeof __ATOMIZE_OTA_CHANNEL__ === 'string' && __ATOMIZE_OTA_CHANNEL__
+    ? __ATOMIZE_OTA_CHANNEL__
+    : 'production';
 
 /**
  * Increment only when native Android Java code, permissions, or Capacitor

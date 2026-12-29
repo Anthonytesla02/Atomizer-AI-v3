@@ -22,7 +22,7 @@ import { FocusLockView } from './components/FocusLockView';
 import { LessonReader } from './components/LessonReader';
 import { OtaUpdateBanner, OtaUpdatePanel } from './components/OtaUpdateSection';
 import { TopicQuizModal } from './components/TopicQuizModal';
-import { APP_BUILD_ID, APP_VERSION } from './lib/appVersion';
+import { APP_BUILD_ID, APP_VERSION, OTA_CHANNEL } from './lib/appVersion';
 import {
   deleteCourseFromFirestore,
   ensureDefaultCourseInFirestore,
@@ -317,6 +317,7 @@ function StudyApp() {
     source: Capacitor.isNativePlatform() ? 'builtin' : 'web',
     version: APP_VERSION,
     buildId: APP_BUILD_ID,
+    channel: OTA_CHANNEL,
     nativeVersionCode: 1,
   });
   const [otaCheckResult, setOtaCheckResult] = useState<OtaCheckResult | null>(null);
@@ -1974,12 +1975,19 @@ function StudyApp() {
     setOtaCheckResult(result);
     setOtaChecking(false);
     if (result.status === 'up-to-date') {
-      setOtaFeedback({ kind: 'ok', text: `You're up to date on v${result.currentVersion}.` });
+      const buildTag =
+        result.currentBuildId && result.currentBuildId !== 'dev-local'
+          ? ` (${result.currentBuildId})`
+          : '';
+      setOtaFeedback({
+        kind: 'ok',
+        text: `You're up to date on v${result.currentVersion}${buildTag}.`,
+      });
     } else if (result.status === 'update-available') {
       setOtaBannerDismissed(false);
       setOtaFeedback({
         kind: 'ok',
-        text: `Update v${result.manifest.version} is ready to install Over-The-Air.`,
+        text: `Update v${result.manifest.version} (${result.manifest.buildId}) is ready to install Over-The-Air.`,
       });
     } else if (result.status === 'native-update-required') {
       setOtaFeedback({

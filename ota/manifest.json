@@ -1,12 +1,12 @@
 {
   "version": "1.1.0",
-  "buildId": "b202612291453-ce66",
-  "buildTime": "2026-12-29T14:53:40.834Z",
-  "releaseNotes": "Fixed Lesson AI Tutor mobile routing, CORS, formatted replies, and close button layout; added distinct completion animations for each test type.",
+  "buildId": "dev-local",
+  "buildTime": "2026-12-29T00:00:00.000Z",
+  "releaseNotes": "",
   "minNativeVersion": 1,
-  "bundleUrl": "/api/ota/bundles/atomize-1.1.0-b202612291453-ce66.zip",
-  "sha256": "10550d1d5c7037147463ffdaa5c288efaf38864b83caa534471aa5114c603939",
-  "sizeBytes": 60324959,
+  "bundleUrl": "",
+  "sha256": "",
+  "sizeBytes": 0,
   "mandatory": false,
-  "available": true
+  "available": false
 }

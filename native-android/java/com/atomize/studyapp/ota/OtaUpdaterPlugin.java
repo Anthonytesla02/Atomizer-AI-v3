@@ -139,14 +139,8 @@ public class OtaUpdaterPlugin extends Plugin {
         executor.execute(() -> {
             HttpURLConnection conn = null;
             try {
-                URL url = new URL(rawUrl);
-                conn = (HttpURLConnection) url.openConnection();
-                conn.setConnectTimeout(10000);
-                conn.setReadTimeout(10000);
-                conn.setInstanceFollowRedirects(true);
-                conn.setRequestMethod("GET");
+                conn = openConnectionWithRedirects(rawUrl, 15000, 25000, "application/json");
                 conn.setUseCaches(false);
-                conn.setRequestProperty("Accept", "application/json");
                 conn.setRequestProperty("Cache-Control", "no-cache");
 
                 int status = conn.getResponseCode();
@@ -344,13 +338,49 @@ public class OtaUpdaterPlugin extends Plugin {
         }
     }
 
+    private HttpURLConnection openConnectionWithRedirects(
+            String urlString,
+            int connectTimeoutMs,
+            int readTimeoutMs,
+            String acceptHeader
+    ) throws Exception {
+        String current = urlString;
+        for (int hop = 0; hop < 5; hop++) {
+            if (!isAllowedUrl(current)) {
+                throw new SecurityException("Blocked redirect to non-HTTPS OTA URL.");
+            }
+            URL url = new URL(current);
+            HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+            conn.setConnectTimeout(connectTimeoutMs);
+            conn.setReadTimeout(readTimeoutMs);
+            conn.setInstanceFollowRedirects(false);
+            conn.setRequestMethod("GET");
+            conn.setRequestProperty("User-Agent", "AtomizeAndroid/" + getNativeVersionName(getContext()));
+            if (acceptHeader != null && !acceptHeader.isEmpty()) {
+                conn.setRequestProperty("Accept", acceptHeader);
+            }
+            int code = conn.getResponseCode();
+            if (code == HttpURLConnection.HTTP_MOVED_PERM
+                    || code == HttpURLConnection.HTTP_MOVED_TEMP
+                    || code == HttpURLConnection.HTTP_SEE_OTHER
+                    || code == 307
+                    || code == 308) {
+                String location = conn.getHeaderField("Location");
+                conn.disconnect();
+                if (location == null || location.isEmpty()) {
+                    throw new IllegalStateException("OTA server returned redirect without Location header.");
+                }
+                URL resolved = new URL(url, location);
+                current = resolved.toString();
+                continue;
+            }
+            return conn;
+        }
+        throw new IllegalStateException("Too many redirects while contacting OTA server.");
+    }
+
     private String downloadWithSha256(String urlString, File destFile) throws Exception {
-        URL url = new URL(urlString);
-        HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-        conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
-        conn.setReadTimeout(READ_TIMEOUT_MS);
-        conn.setInstanceFollowRedirects(true);
-        conn.setRequestMethod("GET");
+        HttpURLConnection conn = openConnectionWithRedirects(urlString, CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS, "application/zip");
 
         try {
             int status = conn.getResponseCode();

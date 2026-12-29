@@ -1,20 +1,80 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import fs from 'fs';
-import path from 'path';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import {defineConfig} from 'vite';
 
+const NATIVE_RUNTIME_VERSION = 1;
+
+function computeDeterministicBuildId(rootDir: string, appVersion: string): string {
+  const hash = crypto.createHash('sha256');
+  hash.update(`version:${appVersion}\n`);
+  hash.update(`runtime:${NATIVE_RUNTIME_VERSION}\n`);
+
+  const addFileDigest = (absPath: string, relLabel: string) => {
+    try {
+      const data = fs.readFileSync(absPath);
+      hash.update(`file:${relLabel}\n`);
+      hash.update(data);
+      hash.update('\n');
+    } catch {
+      // Ignore missing optional files
+    }
+  };
+
+  addFileDigest(path.join(rootDir, 'index.html'), 'index.html');
+
+  const srcDir = path.join(rootDir, 'src');
+  if (fs.existsSync(srcDir)) {
+    const entries: Array<{ abs: string; rel: string }> = [];
+    const walk = (dir: string) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const abs = path.join(dir, entry.name);
+        if (entry.isDirectory()) {
+          walk(abs);
+        } else if (entry.isFile()) {
+          if (/\.test\.[tj]sx?$/.test(entry.name)) continue;
+          const rel = path.relative(rootDir, abs).replace(/\\/g, '/');
+          entries.push({ abs, rel });
+        }
+      }
+    };
+    walk(srcDir);
+    entries.sort((a, b) => a.rel.localeCompare(b.rel));
+    for (const item of entries) {
+      if (/\.(ts|tsx|js|jsx|css|json|html|svg)$/.test(item.rel)) {
+        addFileDigest(item.abs, item.rel);
+      } else {
+        try {
+          const stat = fs.statSync(item.abs);
+          hash.update(`asset:${item.rel}:${stat.size}\n`);
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }
+
+  return `b-${hash.digest('hex').slice(0, 12)}`;
+}
+
 export default defineConfig(() => {
+  const rootDir = __dirname;
   const pkg = JSON.parse(
-    fs.readFileSync(path.resolve(__dirname, 'package.json'), 'utf8')
+    fs.readFileSync(path.resolve(rootDir, 'package.json'), 'utf8')
   ) as { version?: string };
   const appVersion = pkg.version || '1.1.0';
-  const buildId = process.env.VITE_BUILD_ID || 'dev-local';
+  const otaChannel = (process.env.VITE_OTA_CHANNEL || 'production').trim() || 'production';
+  const buildId =
+    (process.env.VITE_BUILD_ID || '').trim() || computeDeterministicBuildId(rootDir, appVersion);
+  const buildTime = new Date().toISOString();
 
   return {
     define: {
       __ATOMIZE_APP_VERSION__: JSON.stringify(appVersion),
       __ATOMIZE_BUILD_ID__: JSON.stringify(buildId),
+      __ATOMIZE_OTA_CHANNEL__: JSON.stringify(otaChannel),
     },
     plugins: [
       react(),
@@ -29,18 +89,34 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const distDir = path.resolve(rootDir, 'dist');
+          const srcAssets = path.resolve(rootDir, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+          }
+          // Stamp OTA build metadata directly into dist/ so the server automatically
+          // detects every new publish without requiring manual zip/manifest steps.
+          if (fs.existsSync(distDir)) {
+            const meta = {
+              version: appVersion,
+              buildId,
+              buildTime,
+              channel: otaChannel,
+              minNativeVersion: NATIVE_RUNTIME_VERSION,
+            };
+            fs.writeFileSync(
+              path.join(distDir, 'ota-meta.json'),
+              `${JSON.stringify(meta, null, 2)}\n`,
+              'utf8'
+            );
           }
         },
       },
     ],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(rootDir, '.'),
       },
     },
     server: {

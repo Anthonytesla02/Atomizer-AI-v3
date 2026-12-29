@@ -24,6 +24,7 @@ workflows:
           # Replace this default with your new published Google AI Studio URL if migrating accounts
           export VITE_API_BASE_URL="${VITE_API_BASE_URL:-https://atomizer-ai.ai.studio}"
           export VITE_OTA_MANIFEST_URL="${VITE_OTA_MANIFEST_URL:-${VITE_API_BASE_URL%/}/api/ota/manifest}"
+          export VITE_OTA_CHANNEL="${VITE_OTA_CHANNEL:-production}"
           npm run build
       - name: Sync Capacitor Android project
         script: |

@@ -106,4 +106,55 @@ describe('otaLogic', () => {
     assert.equal(formatBytesCompact(4_200_000), '4.0 MB');
     assert.equal(formatBytesCompact(512_000), '500 KB');
   });
+
+  it('detects same-version updates when buildId changes (including legacy builtin APKs)', () => {
+    const manifest = validateOtaManifest({
+      version: '1.1.0',
+      buildId: 'b-9f8e7d6c5b4a',
+      buildTime: '2026-12-29T21:00:00Z',
+      releaseNotes: 'Navbar redesign and glassmorphism.',
+      minNativeVersion: 1,
+      runtimeVersion: 1,
+      channel: 'production',
+      source: 'auto-dist',
+      bundleUrl: 'https://atomizer-ai.ai.studio/api/ota/bundles/atomize-1.1.0-b-9f8e7d6c5b4a.zip',
+      sha256: VALID_SHA,
+      sizeBytes: 30_000_000,
+      available: true,
+    });
+    assert.ok(manifest);
+    assert.equal(manifest.channel, 'production');
+    assert.equal(manifest.runtimeVersion, 1);
+    assert.equal(manifest.source, 'auto-dist');
+
+    // Legacy APK with buildId "builtin" immediately detects the new auto-dist bundle
+    const legacyApkCheck = evaluateOtaUpdate({
+      manifest,
+      currentVersion: '1.1.0',
+      currentBuildId: 'builtin',
+      nativeRuntimeVersion: 1,
+      isNativeAndroid: true,
+    });
+    assert.equal(legacyApkCheck.status, 'update-available');
+
+    // Older stamped build detects newer build on same v1.1.0
+    const olderStampedCheck = evaluateOtaUpdate({
+      manifest,
+      currentVersion: '1.1.0',
+      currentBuildId: 'b-111111111111',
+      nativeRuntimeVersion: 1,
+      isNativeAndroid: true,
+    });
+    assert.equal(olderStampedCheck.status, 'update-available');
+
+    // Same buildId reports up to date
+    const sameBuildCheck = evaluateOtaUpdate({
+      manifest,
+      currentVersion: '1.1.0',
+      currentBuildId: 'b-9f8e7d6c5b4a',
+      nativeRuntimeVersion: 1,
+      isNativeAndroid: true,
+    });
+    assert.equal(sameBuildCheck.status, 'up-to-date');
+  });
 });

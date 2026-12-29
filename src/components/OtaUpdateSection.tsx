@@ -93,7 +93,11 @@ export function OtaUpdatePanel({
         <div>
           <p className="text-sm font-bold text-[#182230]">App Updates (Over-The-Air)</p>
           <p className="text-xs text-[#182230]/65 font-mono tabular-nums mt-0.5">
-            v{bundleInfo.version} · {sourceLabel}
+            v{bundleInfo.version}
+            {bundleInfo.buildId && bundleInfo.buildId !== 'dev-local'
+              ? ` · ${bundleInfo.buildId}`
+              : ''}
+            {` · ${sourceLabel}`}
           </p>
         </div>
 
