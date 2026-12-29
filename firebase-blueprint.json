@@ -202,7 +202,19 @@
         "completedLessonIds": {
           "type": "array"
         },
+        "completedModuleIds": {
+          "type": "array"
+        },
         "quizResults": {
+          "type": "object"
+        },
+        "moduleQuizResults": {
+          "type": "object"
+        },
+        "modulePositions": {
+          "type": "object"
+        },
+        "moduleQuizDrafts": {
           "type": "object"
         },
         "exerciseSubmissions": {

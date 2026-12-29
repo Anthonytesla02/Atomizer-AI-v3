@@ -7,7 +7,7 @@ import { Capacitor } from '@capacitor/core';
  * with your new published app URL (no trailing slash).
  */
 export const DEFAULT_HOSTED_API_BASE =
-  'https://ais-pre-cikcxvteppz5a3us722uco-502421672285.europe-west2.run.app';
+  'https://ais-pre-mrse32vwu5zcrxb5sskp7h-886865286783.europe-west2.run.app';
 
 export function resolveApiBaseUrl(): string {
   const explicit = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
