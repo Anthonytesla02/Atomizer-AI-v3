@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { GoogleGenAI } from '@google/genai';
 import mammoth from 'mammoth';
 import { PDFParse } from 'pdf-parse';
 import type {
@@ -25,6 +24,11 @@ import {
 } from '../src/utils/studyLogic.ts';
 import { solveExerciseBatchWithGemini } from './exerciseGrader.ts';
 import {
+  formatGeminiError,
+  getGeminiClient,
+  getMissingGeminiKeyMessage,
+} from './geminiClient.ts';
+import {
   extractSectionCode,
   fetchOpenStaxChapterExercises,
   type ParsedOpenStaxExercise,
@@ -32,11 +36,6 @@ import {
 } from './openstaxExercises.ts';
 
 const execFileAsync = promisify(execFile);
-
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-});
 
 const ASSETS_ROOT = path.resolve(process.cwd(), 'public', 'course-assets');
 
@@ -128,8 +127,9 @@ async function generateStructuredLesson(params: {
   quizPool: QuizQuestion[];
   exercises: PracticeExercise[];
 }> {
-  if (!process.env.GEMINI_API_KEY) {
-    throw new Error('GEMINI_API_KEY is not configured on the server.');
+  const ai = getGeminiClient();
+  if (!ai) {
+    throw new Error(getMissingGeminiKeyMessage());
   }
 
   const captureMap = new Map(params.captures.map((c) => [c.id, c]));
@@ -192,7 +192,7 @@ Output requirements:
   }
 
   if (!outputText) {
-    throw lastError instanceof Error ? lastError : new Error('Gemini failed to process lesson.');
+    throw new Error(formatGeminiError(lastError, 'Gemini failed to process lesson.'));
   }
 
   const parsed = JSON.parse(outputText) as {
@@ -877,7 +877,8 @@ export async function generateFreshQuizWithGemini(params: {
   count?: number;
   fallbackPool: QuizQuestion[];
 }): Promise<QuizQuestion[]> {
-  if (!process.env.GEMINI_API_KEY) {
+  const ai = getGeminiClient();
+  if (!ai) {
     return params.fallbackPool;
   }
   const targetCount = Math.max(5, Math.min(10, Math.round(params.count || 6)));

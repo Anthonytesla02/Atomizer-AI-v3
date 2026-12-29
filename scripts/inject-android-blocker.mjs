@@ -46,6 +46,7 @@ import com.atomize.studyapp.focus.BounceActivity;
 import com.atomize.studyapp.focus.FocusLockPlugin;
 import com.atomize.studyapp.focus.FocusLockPrefs;
 import com.atomize.studyapp.focus.FocusOverlayManager;
+import com.atomize.studyapp.notifications.StudyNotificationsPlugin;
 import com.atomize.studyapp.ota.OtaUpdaterPlugin;
 import com.getcapacitor.BridgeActivity;
 
@@ -54,6 +55,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(FocusLockPlugin.class);
         registerPlugin(OtaUpdaterPlugin.class);
+        registerPlugin(StudyNotificationsPlugin.class);
         super.onCreate(savedInstanceState);
         OtaUpdaterPlugin.applySavedBundleOnStartup(this, getBridge());
         handleBounceIntent(getIntent());
@@ -119,6 +121,20 @@ if (!manifest.includes('REQUEST_IGNORE_BATTERY_OPTIMIZATIONS')) {
   manifest = manifest.replace('<application', `${permissionsBlock}\n    <application`);
 }
 
+if (!manifest.includes('android.permission.POST_NOTIFICATIONS')) {
+  manifest = manifest.replace(
+    '<application',
+    '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application'
+  );
+}
+
+if (!manifest.includes('android.permission.RECEIVE_BOOT_COMPLETED')) {
+  manifest = manifest.replace(
+    '<application',
+    '    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />\n    <application'
+  );
+}
+
 if (/android:allowBackup="false"/.test(manifest)) {
   manifest = manifest.replace('android:allowBackup="false"', 'android:allowBackup="true"');
 } else if (!manifest.includes('android:allowBackup=')) {
@@ -150,6 +166,26 @@ const componentsBlock = `
 
 if (!manifest.includes('AppBlockerAccessibilityService')) {
   manifest = manifest.replace('</application>', `${componentsBlock}\n    </application>`);
+}
+
+const notificationReceiversBlock = `
+        <receiver
+            android:name="com.atomize.studyapp.notifications.StudyReminderReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name="com.atomize.studyapp.notifications.StudyReminderBootReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+`;
+
+if (!manifest.includes('StudyReminderReceiver')) {
+  manifest = manifest.replace('</application>', `${notificationReceiversBlock}\n    </application>`);
 }
 
 fs.writeFileSync(manifestPath, manifest, 'utf8');

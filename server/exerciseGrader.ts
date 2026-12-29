@@ -1,11 +1,6 @@
 import 'dotenv/config';
-import { GoogleGenAI } from '@google/genai';
 import { gradeExerciseAnswerLocally } from '../src/utils/studyLogic.ts';
-
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-});
+import { getGeminiClient, getGeminiErrorStatus } from './geminiClient.ts';
 
 const gradeSchema = {
   type: 'object',
@@ -63,13 +58,13 @@ export async function gradeExerciseAnswer(params: {
     };
   }
 
-  if (!process.env.GEMINI_API_KEY) {
+  const ai = getGeminiClient();
+  if (!ai) {
     const local = gradeExerciseAnswerLocally(cleanedUser, params.referenceAnswer);
     return { ...local, gradedBy: 'local' };
   }
 
-  try {
-    const prompt = `You are a fair, rigorous STEM & academic tutor grading a student's answer against the official reference answer.
+  const prompt = `You are a fair, rigorous STEM & academic tutor grading a student's answer against the official reference answer.
 
 Question (${params.kind || 'exercise'}):
 ${params.question}
@@ -86,35 +81,44 @@ Grading rules:
 3. Mark isCorrect = true when scorePct >= 70.
 4. Keep feedback crisp (1–3 sentences): explicitly note what matched and, if imperfect, what specific part or number/unit differed from the reference answer.`;
 
-    const interaction = await ai.interactions.create({
-      model: 'gemini-3.5-flash-lite',
-      input: prompt,
-      system_instruction:
-        'You compare student answers strictly yet fairly against official textbook reference answers and return exact JSON grading.',
-      response_format: {
-        type: 'text',
-        mime_type: 'application/json',
-        schema: gradeSchema,
-      },
-      store: false,
-    });
+  const modelsToTry = ['gemini-helium', 'gemini-3.5-flash-lite'];
+  for (const model of modelsToTry) {
+    try {
+      const interaction = await ai.interactions.create({
+        model,
+        input: prompt,
+        system_instruction:
+          'You compare student answers strictly yet fairly against official textbook reference answers and return exact JSON grading.',
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: gradeSchema,
+        },
+        store: false,
+      });
 
-    const parsed = JSON.parse(interaction.output_text || '{}') as {
-      isCorrect?: boolean;
-      scorePct?: number;
-      feedback?: string;
-    };
-    const scorePct = Math.min(100, Math.max(0, Math.round(Number(parsed.scorePct) || 0)));
-    return {
-      isCorrect: typeof parsed.isCorrect === 'boolean' ? parsed.isCorrect : scorePct >= 70,
-      scorePct,
-      feedback: String(parsed.feedback || '').trim() || 'Answer compared against reference solution.',
-      gradedBy: 'gemini',
-    };
-  } catch {
-    const local = gradeExerciseAnswerLocally(cleanedUser, params.referenceAnswer);
-    return { ...local, gradedBy: 'local' };
+      const parsed = JSON.parse(interaction.output_text || '{}') as {
+        isCorrect?: boolean;
+        scorePct?: number;
+        feedback?: string;
+      };
+      if (typeof parsed.scorePct !== 'number' && typeof parsed.isCorrect !== 'boolean') {
+        continue;
+      }
+      const scorePct = Math.min(100, Math.max(0, Math.round(Number(parsed.scorePct) || 0)));
+      return {
+        isCorrect: typeof parsed.isCorrect === 'boolean' ? parsed.isCorrect : scorePct >= 70,
+        scorePct,
+        feedback: String(parsed.feedback || '').trim() || 'Answer compared against reference solution.',
+        gradedBy: 'gemini',
+      };
+    } catch {
+      // Try next Gemini model, then fall back to local grading.
+    }
   }
+
+  const local = gradeExerciseAnswerLocally(cleanedUser, params.referenceAnswer);
+  return { ...local, gradedBy: 'local' };
 }
 
 /**
@@ -127,7 +131,8 @@ export async function solveExerciseBatchWithGemini(params: {
   items: Array<{ id: string; kind: string; prompt: string }>;
 }): Promise<Map<string, string>> {
   const result = new Map<string, string>();
-  if (!process.env.GEMINI_API_KEY || params.items.length === 0) {
+  const ai = getGeminiClient();
+  if (!ai || params.items.length === 0) {
     return result;
   }
 
@@ -169,7 +174,7 @@ ${listText}`;
       }
       return result;
     } catch (err: unknown) {
-      const status = (err as { status?: number })?.status;
+      const status = getGeminiErrorStatus(err);
       if ((status === 429 || status === 503 || status === 500) && attempt < 3) {
         await new Promise((r) => setTimeout(r, 8000 + attempt * 5000));
         continue;

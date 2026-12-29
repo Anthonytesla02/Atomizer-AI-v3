@@ -1,9 +1,8 @@
-import { GoogleGenAI } from '@google/genai';
-
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
-});
+import {
+  formatGeminiError,
+  getGeminiClient,
+  getMissingGeminiKeyMessage,
+} from './geminiClient.ts';
 
 export interface TutorChatMessage {
   role: 'user' | 'assistant';
@@ -32,8 +31,9 @@ const MAX_CONTEXT_CHARS = 28000;
 export async function askLessonTutor(
   params: AskLessonTutorParams
 ): Promise<AskLessonTutorResult> {
-  if (!process.env.GEMINI_API_KEY) {
-    throw new Error('GEMINI_API_KEY is not configured on the server.');
+  const ai = getGeminiClient();
+  if (!ai) {
+    throw new Error(getMissingGeminiKeyMessage());
   }
 
   const trimmedQuestion = params.question.trim().slice(0, 1200);
@@ -132,7 +132,10 @@ STRICT GROUNDING RULES (MUST FOLLOW):
     }
   }
 
-  throw lastError instanceof Error
-    ? lastError
-    : new Error('The lesson tutor could not respond right now. Please try again.');
+  throw new Error(
+    formatGeminiError(
+      lastError,
+      'The lesson tutor could not respond right now. Please try again.'
+    )
+  );
 }

@@ -5,7 +5,7 @@
 
 import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { BarChart3, BookOpen, Cloud, LogIn, MessageCircleMore, PlusSquare, Shield, User as UserIcon, X } from 'lucide-react';
+import { BarChart3, Bell, BookOpen, Cloud, LogIn, MessageCircleMore, PlusSquare, Shield, User as UserIcon, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import defaultCourseRaw from './data/chemistry2e.json';
 import physicsCourseRaw from './data/collegePhysics2e.json';
@@ -20,6 +20,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { FloatingTutorAvatar } from './components/FloatingTutorAvatar';
 import { FocusLockView } from './components/FocusLockView';
 import { LessonReader } from './components/LessonReader';
+import { NotificationSettingsPanel } from './components/NotificationSettingsPanel';
 import { OtaUpdateBanner, OtaUpdatePanel } from './components/OtaUpdateSection';
 import { TopicQuizModal } from './components/TopicQuizModal';
 import { APP_BUILD_ID, APP_VERSION, OTA_CHANNEL } from './lib/appVersion';
@@ -67,6 +68,20 @@ import {
   rollbackOtaToBuiltin,
   shouldRunAutoOtaCheck,
 } from './lib/otaUpdater';
+import {
+  checkWebInactivityReminder,
+  getNotificationPermissionState,
+  isNativeNotificationPlatform,
+  loadNotificationPrefs,
+  type NotificationPermissionState,
+  notifyLessonCompletion,
+  recordNotificationActivity,
+  refreshInactivityReminder,
+  requestNotificationPermission,
+  saveNotificationPrefs,
+  sendTestNotification,
+} from './lib/notifications';
+import type { NotificationPayload, NotificationPreferences } from './utils/notificationLogic';
 import type { OtaCheckResult, OtaManifest } from './utils/otaLogic';
 import {
   clearProgressSyncPending,
@@ -329,6 +344,12 @@ function StudyApp() {
   const [otaInstallStartedAt, setOtaInstallStartedAt] = useState<number | null>(null);
   const [otaFeedback, setOtaFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [otaBannerDismissed, setOtaBannerDismissed] = useState(false);
+  const [notifPrefs, setNotifPrefs] = useState<NotificationPreferences>(() =>
+    loadNotificationPrefs('guest')
+  );
+  const [notifPermission, setNotifPermission] = useState<NotificationPermissionState>('prompt');
+  const [notifToast, setNotifToast] = useState<NotificationPayload | null>(null);
+  const notifToastTimerRef = useRef<number | null>(null);
   const [clockTick, setClockTick] = useState(() => Date.now());
   const lastActivityWriteRef = useRef<number>(0);
   const restoredScopeRef = useRef<string | null>(null);
@@ -1005,6 +1026,124 @@ function StudyApp() {
     );
   }, [activeCourse, activeLessons, progressMap]);
 
+  const showNotifToast = useCallback((payload: NotificationPayload) => {
+    setNotifToast(payload);
+    if (notifToastTimerRef.current) {
+      window.clearTimeout(notifToastTimerRef.current);
+    }
+    notifToastTimerRef.current = window.setTimeout(() => {
+      setNotifToast(null);
+      notifToastTimerRef.current = null;
+    }, 5200);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (notifToastTimerRef.current) {
+        window.clearTimeout(notifToastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const nextReminderLessonTitle = useMemo(() => {
+    if (!activeLessons.length) return undefined;
+    const completedSet = new Set(activeProgress.completedLessonIds || []);
+    const nextIncomplete = activeLessons.find((l) => !completedSet.has(l.id));
+    return (nextIncomplete || activeLessons[activeLessonIndex] || activeLessons[0])?.title;
+  }, [activeLessons, activeProgress.completedLessonIds, activeLessonIndex]);
+
+  // Hydrate notification preferences and permission status when account scope changes
+  useEffect(() => {
+    const scopeId = user?.uid || 'guest';
+    const loaded = loadNotificationPrefs(scopeId);
+    setNotifPrefs(loaded);
+    void getNotificationPermissionState().then(setNotifPermission);
+    void checkWebInactivityReminder({
+      scopeId,
+      prefs: loaded,
+      courseTitle: activeCourse?.title,
+      nextLessonTitle: nextReminderLessonTitle,
+      onInAppToast: showNotifToast,
+    }).finally(() => {
+      recordNotificationActivity(scopeId);
+    });
+    // Only re-check inactivity on scope change to avoid double firing during lesson navigation
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.uid]);
+
+  // Keep native Android inactivity reminder rescheduled and re-check web inactivity on return
+  useEffect(() => {
+    const scopeId = user?.uid || 'guest';
+    void refreshInactivityReminder({
+      scopeId,
+      prefs: notifPrefs,
+      courseTitle: activeCourse?.title,
+      nextLessonTitle: nextReminderLessonTitle,
+    });
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void getNotificationPermissionState().then(setNotifPermission);
+        void checkWebInactivityReminder({
+          scopeId,
+          prefs: notifPrefs,
+          courseTitle: activeCourse?.title,
+          nextLessonTitle: nextReminderLessonTitle,
+          onInAppToast: showNotifToast,
+        }).finally(() => {
+          recordNotificationActivity(scopeId);
+        });
+        void refreshInactivityReminder({
+          scopeId,
+          prefs: notifPrefs,
+          courseTitle: activeCourse?.title,
+          nextLessonTitle: nextReminderLessonTitle,
+        });
+      } else {
+        recordNotificationActivity(scopeId);
+        void refreshInactivityReminder({
+          scopeId,
+          prefs: notifPrefs,
+          courseTitle: activeCourse?.title,
+          nextLessonTitle: nextReminderLessonTitle,
+        });
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [user?.uid, notifPrefs, activeCourse?.title, nextReminderLessonTitle, showNotifToast]);
+
+  const handleChangeNotificationPrefs = useCallback(
+    (next: NotificationPreferences) => {
+      const scopeId = user?.uid || 'guest';
+      const saved = saveNotificationPrefs(scopeId, next);
+      setNotifPrefs(saved);
+      void refreshInactivityReminder({
+        scopeId,
+        prefs: saved,
+        courseTitle: activeCourse?.title,
+        nextLessonTitle: nextReminderLessonTitle,
+      });
+    },
+    [user?.uid, activeCourse?.title, nextReminderLessonTitle]
+  );
+
+  const handleRequestNotificationPermission = useCallback(async () => {
+    const state = await requestNotificationPermission();
+    setNotifPermission(state);
+    return state;
+  }, []);
+
+  const handleSendTestNotification = useCallback(async () => {
+    const res = await sendTestNotification({
+      courseTitle: activeCourse?.title,
+      nextLessonTitle: nextReminderLessonTitle,
+      onInAppToast: showNotifToast,
+    });
+    return { systemShown: res.systemShown };
+  }, [activeCourse?.title, nextReminderLessonTitle, showNotifToast]);
+
   // Automatically save the user's current screen, course, lesson, and open quiz
   useEffect(() => {
     const scopeId = user?.uid || 'guest';
@@ -1619,6 +1758,18 @@ function StudyApp() {
       };
     });
 
+    if (result.passed) {
+      void notifyLessonCompletion({
+        prefs: notifPrefs,
+        kind: 'module',
+        courseTitle: activeCourse.title,
+        lessonTitle: lesson.title,
+        moduleTitle: mod.title,
+        scorePct: result.percentage,
+        onInAppToast: showNotifToast,
+      });
+    }
+
     if (moveNext) {
       setQuizModule(null);
       if (hasNextMod) {
@@ -1691,6 +1842,33 @@ function StudyApp() {
         return next;
       });
       setClockTick(Date.now());
+    }
+
+    if (result.passed) {
+      const updatedCompleted = new Set(
+        activeProgress.completedLessonIds.includes(quizLesson.id)
+          ? activeProgress.completedLessonIds
+          : [...activeProgress.completedLessonIds, quizLesson.id]
+      );
+      const chapterLessons = activeLessons.filter(
+        (l) => l.chapterTitle === quizLesson.chapterTitle
+      );
+      const courseDone =
+        activeLessons.length > 0 && activeLessons.every((l) => updatedCompleted.has(l.id));
+      const chapterDone =
+        !courseDone &&
+        chapterLessons.length > 0 &&
+        chapterLessons.every((l) => updatedCompleted.has(l.id));
+
+      void notifyLessonCompletion({
+        prefs: notifPrefs,
+        kind: courseDone ? 'course' : chapterDone ? 'chapter' : 'lesson',
+        courseTitle: activeCourse.title,
+        lessonTitle: quizLesson.title,
+        chapterTitle: quizLesson.chapterTitle,
+        scorePct: result.percentage,
+        onInAppToast: showNotifToast,
+      });
     }
 
     if (moveNext) {
@@ -2035,18 +2213,28 @@ function StudyApp() {
   }
 
   const otaPanelNode = (
-    <OtaUpdatePanel
-      bundleInfo={otaBundleInfo}
-      checkResult={otaCheckResult}
-      checking={otaChecking}
-      installing={otaInstalling}
-      progress={otaProgress}
-      startedAt={otaInstallStartedAt}
-      feedback={otaFeedback}
-      onCheck={() => void handleCheckForUpdates()}
-      onInstall={(manifest) => void handleInstallOtaUpdate(manifest)}
-      onRollback={otaBundleInfo.source === 'ota' ? () => void handleRollbackOta() : undefined}
-    />
+    <>
+      <OtaUpdatePanel
+        bundleInfo={otaBundleInfo}
+        checkResult={otaCheckResult}
+        checking={otaChecking}
+        installing={otaInstalling}
+        progress={otaProgress}
+        startedAt={otaInstallStartedAt}
+        feedback={otaFeedback}
+        onCheck={() => void handleCheckForUpdates()}
+        onInstall={(manifest) => void handleInstallOtaUpdate(manifest)}
+        onRollback={otaBundleInfo.source === 'ota' ? () => void handleRollbackOta() : undefined}
+      />
+      <NotificationSettingsPanel
+        prefs={notifPrefs}
+        permissionState={notifPermission}
+        isNativeAndroid={isNativeNotificationPlatform()}
+        onChangePrefs={handleChangeNotificationPrefs}
+        onRequestPermission={handleRequestNotificationPermission}
+        onSendTest={handleSendTestNotification}
+      />
+    </>
   );
 
   const syncCardNode = (
@@ -2575,6 +2763,30 @@ function StudyApp() {
               {syncCardNode}
             </div>
           </div>
+        </div>
+      )}
+
+      {notifToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed top-[calc(0.9rem+var(--safe-top))] left-1/2 -translate-x-1/2 z-[60] w-[calc(100%-2rem)] max-w-md glass-modal rounded-2xl px-4 py-3 flex items-start gap-3 shadow-[0_14px_38px_rgba(15,23,42,0.18)]"
+        >
+          <div className="w-8 h-8 rounded-xl bg-[#2563EB]/14 text-[#2563EB] flex items-center justify-center shrink-0 mt-0.5">
+            <Bell className="w-4 h-4" aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-bold text-[#182230]">{notifToast.title}</p>
+            <p className="text-xs text-[#182230]/75 leading-snug mt-0.5">{notifToast.body}</p>
+          </div>
+          <button
+            type="button"
+            aria-label="Dismiss notification"
+            onClick={() => setNotifToast(null)}
+            className="text-[#182230]/45 hover:text-[#182230] p-1 -mr-1 -mt-0.5 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
         </div>
       )}
     </div>
