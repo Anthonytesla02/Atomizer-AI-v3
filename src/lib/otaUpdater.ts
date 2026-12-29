@@ -115,11 +115,16 @@ export async function checkForOtaUpdate(): Promise<OtaCheckResult> {
     const separator = manifestUrl.includes('?') ? '&' : '?';
     const res = await fetch(`${manifestUrl}${separator}t=${Date.now()}`, {
       method: 'GET',
-      cache: 'no-store',
       signal: controller.signal,
     });
     if (!res.ok) {
-      return { status: 'error', message: `Could not reach update server (HTTP ${res.status}).` };
+      return {
+        status: 'error',
+        message:
+          res.status === 404
+            ? 'Update endpoint not found (HTTP 404). Make sure this app is published in Google AI Studio.'
+            : `Could not reach update server (HTTP ${res.status}).`,
+      };
     }
     const contentType = res.headers.get('content-type') || '';
     if (!contentType.includes('application/json')) {

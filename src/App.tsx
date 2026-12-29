@@ -2448,14 +2448,14 @@ function StudyApp() {
           role="dialog"
           aria-modal="true"
           aria-label="Account and Cloud Sync"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 pt-[calc(1rem+var(--safe-top))] pb-[calc(1rem+var(--safe-bottom))] pl-[calc(1rem+var(--safe-left))] pr-[calc(1rem+var(--safe-right))]"
           onClick={() => setAccountModalOpen(false)}
         >
           <div
-            className="w-full max-w-2xl bg-[#F7F8FA] border border-[#182230]/12 rounded-2xl p-4 sm:p-5 space-y-3"
+            className="w-full max-w-2xl max-h-[calc(100dvh-2rem-var(--safe-top)-var(--safe-bottom))] flex flex-col bg-[#F7F8FA] border border-[#182230]/12 rounded-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between px-1">
+            <div className="flex items-center justify-between px-4 sm:px-5 pt-4 pb-3 border-b border-[#182230]/10 shrink-0 bg-[#F7F8FA]">
               <p className="text-sm font-bold text-[#182230]">Account & Reinstall Backup</p>
               <button
                 type="button"
@@ -2466,7 +2466,9 @@ function StudyApp() {
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
-            {syncCardNode}
+            <div className="overflow-y-auto overscroll-contain min-h-0 flex-1 p-4 sm:p-5">
+              {syncCardNode}
+            </div>
           </div>
         </div>
       )}
