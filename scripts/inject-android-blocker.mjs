@@ -153,4 +153,19 @@ if (!manifest.includes('AppBlockerAccessibilityService')) {
 }
 
 fs.writeFileSync(manifestPath, manifest, 'utf8');
+
+// 4. Sync Android versionName with package.json so built-in APK version matches web bundle
+const gradlePath = path.join(root, 'android', 'app', 'build.gradle');
+const pkgPath = path.join(root, 'package.json');
+if (fs.existsSync(gradlePath) && fs.existsSync(pkgPath)) {
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+  const appVersion = typeof pkg.version === 'string' && pkg.version.trim() ? pkg.version.trim() : '1.1.0';
+  let gradle = fs.readFileSync(gradlePath, 'utf8');
+  if (/versionName\s+["'][^"']+["']/.test(gradle)) {
+    gradle = gradle.replace(/versionName\s+["'][^"']+["']/, `versionName "${appVersion}"`);
+    fs.writeFileSync(gradlePath, gradle, 'utf8');
+    console.log(`Synced Android versionName to "${appVersion}".`);
+  }
+}
+
 console.log('Successfully injected Atomize Daily Focus Lock native Android blocker.');

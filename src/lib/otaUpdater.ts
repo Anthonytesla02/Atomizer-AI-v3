@@ -19,6 +19,7 @@ interface OtaNativeBundleInfo {
 
 interface OtaUpdaterNativePlugin {
   getCurrentBundle(): Promise<OtaNativeBundleInfo>;
+  fetchManifest(options: { url: string }): Promise<{ status: number; body: string }>;
   confirmBundleReady(): Promise<{ confirmed: boolean }>;
   rollbackToBuiltin(): Promise<{ rolledBack: boolean }>;
   downloadAndApplyBundle(options: {
@@ -108,29 +109,77 @@ export async function checkForOtaUpdate(): Promise<OtaCheckResult> {
 
   const active = await getActiveBundleInfo();
   const manifestUrl = resolveOtaManifestUrl();
+  const separator = manifestUrl.includes('?') ? '&' : '?';
+  const requestUrl = `${manifestUrl}${separator}t=${Date.now()}`;
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 10_000);
 
+  const safeHost = (() => {
+    try {
+      return new URL(manifestUrl, window.location.origin).host;
+    } catch {
+      return manifestUrl;
+    }
+  })();
+
   try {
-    const separator = manifestUrl.includes('?') ? '&' : '?';
-    const res = await fetch(`${manifestUrl}${separator}t=${Date.now()}`, {
-      method: 'GET',
-      signal: controller.signal,
-    });
-    if (!res.ok) {
+    let status = 0;
+    let rawText = '';
+    let usedNative = false;
+
+    if (isNativeAndroidOtaAvailable()) {
+      try {
+        const nativeRes = await OtaUpdaterNative.fetchManifest({ url: requestUrl });
+        status = nativeRes.status;
+        rawText = nativeRes.body || '';
+        usedNative = true;
+      } catch (nativeErr) {
+        const msg = nativeErr instanceof Error ? nativeErr.message : String(nativeErr);
+        const isMissingMethod =
+          msg.includes('not implemented') || msg.includes('Unimplemented') || msg.includes('OtaUpdater');
+        if (!isMissingMethod) {
+          throw nativeErr;
+        }
+      }
+    }
+
+    if (!usedNative) {
+      const res = await fetch(requestUrl, {
+        method: 'GET',
+        signal: controller.signal,
+      });
+      status = res.status;
+      if (!res.ok) {
+        return {
+          status: 'error',
+          message:
+            status === 404
+              ? `Update endpoint returned HTTP 404 at ${safeHost}. Verify the deployed app URL is live.`
+              : `Could not reach update server (${safeHost}, HTTP ${status}).`,
+        };
+      }
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        return { status: 'error', message: `Update server (${safeHost}) returned an unexpected response.` };
+      }
+      rawText = await res.text();
+    } else if (status < 200 || status >= 300) {
       return {
         status: 'error',
         message:
-          res.status === 404
-            ? 'Update endpoint not found (HTTP 404). Make sure this app is published in Google AI Studio.'
-            : `Could not reach update server (HTTP ${res.status}).`,
+          status === 404
+            ? `Update endpoint returned HTTP 404 at ${safeHost}. Verify the deployed app URL is live.`
+            : `Could not reach update server (${safeHost}, HTTP ${status}).`,
       };
     }
-    const contentType = res.headers.get('content-type') || '';
-    if (!contentType.includes('application/json')) {
-      return { status: 'error', message: 'Update server returned an unexpected response.' };
+
+    let raw: unknown;
+    try {
+      raw = JSON.parse(rawText);
+    } catch {
+      return { status: 'error', message: `Update server (${safeHost}) returned invalid JSON.` };
     }
-    const raw = await res.json();
+
     const manifest = validateOtaManifest(raw);
     if (!manifest) {
       return { status: 'error', message: 'Update manifest was invalid or incomplete.' };
@@ -144,10 +193,13 @@ export async function checkForOtaUpdate(): Promise<OtaCheckResult> {
       isNativeAndroid: isNativeAndroidOtaAvailable(),
     });
   } catch (err) {
+    const rawMsg = err instanceof Error ? err.message : '';
     const msg =
       err instanceof Error && err.name === 'AbortError'
-        ? 'Update check timed out. Check your internet connection.'
-        : 'Could not check for updates right now.';
+        ? `Update check timed out reaching ${safeHost}. Check your internet connection.`
+        : isNativeAndroidOtaAvailable()
+          ? `Could not reach update server at ${safeHost}${rawMsg ? ` (${rawMsg})` : ''}.`
+          : 'Could not check for updates right now.';
     return { status: 'error', message: msg };
   } finally {
     window.clearTimeout(timeout);

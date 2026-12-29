@@ -6,8 +6,7 @@ import { Capacitor } from '@capacitor/core';
  * After publishing in a new Google AI Studio account, replace this URL
  * with your new published app URL (no trailing slash).
  */
-export const DEFAULT_HOSTED_API_BASE =
-  'https://ais-pre-mrse32vwu5zcrxb5sskp7h-886865286783.europe-west2.run.app';
+export const DEFAULT_HOSTED_API_BASE = 'https://atomizer-ai.ai.studio';
 
 export function resolveApiBaseUrl(): string {
   const explicit = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');

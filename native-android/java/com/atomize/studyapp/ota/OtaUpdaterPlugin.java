@@ -15,12 +15,14 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -125,6 +127,59 @@ public class OtaUpdaterPlugin extends Plugin {
         ret.put("nativeVersionName", getNativeVersionName(ctx));
         ret.put("pendingVerification", prefs.getBoolean(KEY_PENDING_VERIFY, false));
         call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void fetchManifest(PluginCall call) {
+        String rawUrl = call.getString("url", "");
+        if (!isAllowedUrl(rawUrl)) {
+            call.reject("Invalid OTA manifest URL (must use HTTPS).");
+            return;
+        }
+        executor.execute(() -> {
+            HttpURLConnection conn = null;
+            try {
+                URL url = new URL(rawUrl);
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(10000);
+                conn.setInstanceFollowRedirects(true);
+                conn.setRequestMethod("GET");
+                conn.setUseCaches(false);
+                conn.setRequestProperty("Accept", "application/json");
+                conn.setRequestProperty("Cache-Control", "no-cache");
+
+                int status = conn.getResponseCode();
+                InputStream stream = status >= 200 && status < 300
+                        ? conn.getInputStream()
+                        : conn.getErrorStream();
+                String body = "";
+                if (stream != null) {
+                    try (InputStream in = new BufferedInputStream(stream);
+                         ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                        byte[] buf = new byte[4096];
+                        int n;
+                        int total = 0;
+                        while ((n = in.read(buf)) != -1 && total < 262144) {
+                            out.write(buf, 0, n);
+                            total += n;
+                        }
+                        body = out.toString(StandardCharsets.UTF_8.name());
+                    }
+                }
+
+                JSObject ret = new JSObject();
+                ret.put("status", status);
+                ret.put("body", body);
+                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject(e.getMessage() != null ? e.getMessage() : "Network error while checking updates.");
+            } finally {
+                if (conn != null) {
+                    conn.disconnect();
+                }
+            }
+        });
     }
 
     @PluginMethod

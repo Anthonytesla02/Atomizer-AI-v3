@@ -22,7 +22,7 @@ workflows:
       - name: Build web bundle
         script: |
           # Replace this default with your new published Google AI Studio URL if migrating accounts
-          export VITE_API_BASE_URL="${VITE_API_BASE_URL:-https://ais-pre-mrse32vwu5zcrxb5sskp7h-886865286783.europe-west2.run.app}"
+          export VITE_API_BASE_URL="${VITE_API_BASE_URL:-https://atomizer-ai.ai.studio}"
           export VITE_OTA_MANIFEST_URL="${VITE_OTA_MANIFEST_URL:-${VITE_API_BASE_URL%/}/api/ota/manifest}"
           npm run build
       - name: Sync Capacitor Android project
