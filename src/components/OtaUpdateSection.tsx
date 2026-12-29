@@ -21,7 +21,7 @@ export function OtaUpdateBanner({
     <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 pt-3">
       <div
         role="status"
-        className="p-3.5 rounded-xl bg-white border border-[#1D4ED8]/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        className="p-3.5 rounded-2xl bg-white/78 backdrop-blur-xl border border-white/80 shadow-[0_8px_24px_rgba(24,34,48,0.08)] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
       >
         <div className="flex items-start gap-2.5 min-w-0">
           <Sparkles className="w-4 h-4 text-[#1D4ED8] shrink-0 mt-0.5" aria-hidden="true" />

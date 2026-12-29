@@ -57,7 +57,11 @@
   .anim-spark-ray,
   .anim-seal-drop,
   .anim-nudge-settle,
-  .anim-glint {
+  .anim-glint,
+  .anim-think-ring,
+  .anim-think-core,
+  .anim-think-dot,
+  .anim-think-progress {
     animation: none !important;
   }
 }
@@ -210,4 +214,64 @@
 .anim-glint {
   animation: glint-pop 1.8s ease-in-out infinite;
 }
+
+@keyframes think-ring {
+  0% {
+    transform: scale(0.45);
+    opacity: 0.72;
+  }
+  70% {
+    opacity: 0.2;
+  }
+  100% {
+    transform: scale(1.22);
+    opacity: 0;
+  }
+}
+
+@keyframes think-core {
+  0%, 100% {
+    transform: scale(0.92);
+  }
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+@keyframes think-dot {
+  0%, 80%, 100% {
+    transform: scale(0.65);
+    opacity: 0.45;
+  }
+  40% {
+    transform: scale(1.15);
+    opacity: 1;
+  }
+}
+
+@keyframes think-progress {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.anim-think-ring {
+  animation: think-ring 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.anim-think-core {
+  animation: think-core 1.8s ease-in-out infinite;
+}
+
+.anim-think-dot {
+  animation: think-dot 1.2s ease-in-out infinite;
+}
+
+.anim-think-progress {
+  animation: think-progress 3s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+}
+
 

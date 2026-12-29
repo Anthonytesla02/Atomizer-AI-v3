@@ -64,12 +64,12 @@ export function AuthModal({ onClose }: AuthModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#182230]/55 flex items-center justify-center px-4 pt-[calc(1rem+var(--safe-top))] pb-[calc(1rem+var(--safe-bottom))]"
+      className="fixed inset-0 z-50 bg-[#0F172A]/45 backdrop-blur-md flex items-center justify-center px-4 pt-[calc(1rem+var(--safe-top))] pb-[calc(1rem+var(--safe-bottom))]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-modal-title"
     >
-      <div className="bg-white border border-[#182230]/15 rounded-3xl w-full max-w-md max-h-[90vh] overflow-y-auto p-6 md:p-8 space-y-6">
+      <div className="bg-white/88 backdrop-blur-2xl border border-white/75 shadow-[0_24px_64px_rgba(24,34,48,0.22)] rounded-3xl w-full max-w-md max-h-[90vh] overflow-y-auto p-6 md:p-8 space-y-6">
         <div className="flex items-start justify-between gap-4">
           <div className="space-y-1">
             <p className="text-xs font-medium text-[#1D4ED8]">Atomize Account</p>

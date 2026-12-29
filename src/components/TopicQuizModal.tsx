@@ -28,6 +28,9 @@ import {
   shuffleQuizForAttempt,
 } from '../utils/studyLogic';
 import { CompletionAnimation, type CompletionVariant } from './CompletionAnimation';
+import { GradingThinkingLoader } from './GradingThinkingLoader';
+
+const GRADING_DELAY_MS = 3000;
 
 interface TopicQuizModalProps {
   scopeId: string;
@@ -81,13 +84,19 @@ export function TopicQuizModal({
   const [loadingQuiz, setLoadingQuiz] = useState(true);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<number, number>>({});
+  const [isGrading, setIsGrading] = useState(false);
   const [isFinished, setIsFinished] = useState(false);
   const isMountedRef = useRef(true);
+  const gradingTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
+      if (gradingTimerRef.current !== null) {
+        window.clearTimeout(gradingTimerRef.current);
+        gradingTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -131,9 +140,14 @@ export function TopicQuizModal({
       clearProgress();
     }
 
+    if (gradingTimerRef.current !== null) {
+      window.clearTimeout(gradingTimerRef.current);
+      gradingTimerRef.current = null;
+    }
     setLoadingQuiz(true);
     setCurrentIndex(0);
     setSelectedAnswers({});
+    setIsGrading(false);
     setIsFinished(false);
 
     const targetCount = isModuleQuiz ? pickModuleQuizCount(Math.max(quizPool.length, 6)) : 5;
@@ -191,35 +205,44 @@ export function TopicQuizModal({
     : null;
 
   function handleSelectOption(optIndex: number) {
-    if (hasAnsweredCurrent || isFinished) return;
+    if (hasAnsweredCurrent || isFinished || isGrading) return;
     const nextAnswers = { ...selectedAnswers, [currentIndex]: optIndex };
     setSelectedAnswers(nextAnswers);
     persistProgress(questions, currentIndex, nextAnswers);
   }
 
   function handleNextOrGrade() {
+    if (isGrading) return;
     if (currentIndex + 1 < questions.length) {
       const nextIndex = currentIndex + 1;
       setCurrentIndex(nextIndex);
       persistProgress(questions, nextIndex, selectedAnswers);
     } else {
-      setIsFinished(true);
-      clearProgress();
-      const finalArray = questions.map((_, idx) => selectedAnswers[idx] ?? -1);
-      const report = gradeQuizAttempt(questions, finalArray, QUIZ_PASS_THRESHOLD);
-      const completedAt = new Date().toISOString();
-      onRecordAttempt?.({
-        lesson,
-        module: activeModule,
-        score: report.score,
-        total: report.total,
-        percentage: report.percentage,
-        passed: report.passed,
-        completedAt,
-      });
-      if (report.passed) {
-        onPassAndContinue(formatQuizResultRecord(report, completedAt), false);
-      }
+      setIsGrading(true);
+      const snapshotQuestions = questions;
+      const snapshotAnswers = selectedAnswers;
+      gradingTimerRef.current = window.setTimeout(() => {
+        gradingTimerRef.current = null;
+        if (!isMountedRef.current) return;
+        clearProgress();
+        const finalArray = snapshotQuestions.map((_, idx) => snapshotAnswers[idx] ?? -1);
+        const report = gradeQuizAttempt(snapshotQuestions, finalArray, QUIZ_PASS_THRESHOLD);
+        const completedAt = new Date().toISOString();
+        setIsGrading(false);
+        setIsFinished(true);
+        onRecordAttempt?.({
+          lesson,
+          module: activeModule,
+          score: report.score,
+          total: report.total,
+          percentage: report.percentage,
+          passed: report.passed,
+          completedAt,
+        });
+        if (report.passed) {
+          onPassAndContinue(formatQuizResultRecord(report, completedAt), false);
+        }
+      }, GRADING_DELAY_MS);
     }
   }
 
@@ -232,12 +255,12 @@ export function TopicQuizModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#182230]/55 flex items-center justify-center px-4 pt-[calc(1rem+var(--safe-top))] pb-[calc(1rem+var(--safe-bottom))]"
+      className="fixed inset-0 z-50 bg-[#0F172A]/45 backdrop-blur-md flex items-center justify-center px-4 pt-[calc(1rem+var(--safe-top))] pb-[calc(1rem+var(--safe-bottom))]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="quiz-dialog-title"
     >
-      <div className="bg-white border border-[#182230]/15 rounded-3xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 md:p-8 space-y-6">
+      <div className="bg-white/88 backdrop-blur-2xl border border-white/75 shadow-[0_24px_64px_rgba(24,34,48,0.22)] rounded-3xl w-full max-w-2xl max-h-[90vh] overflow-y-auto p-6 md:p-8 space-y-6">
         <div className="flex items-start justify-between gap-4">
           <div className="space-y-1">
             <p className="text-xs font-medium text-[#1D4ED8]">
@@ -268,6 +291,10 @@ export function TopicQuizModal({
                 <div key={k} className="h-12 w-full rounded-xl bg-[#182230]/6 skeleton-pulse" />
               ))}
             </div>
+          </div>
+        ) : isGrading ? (
+          <div className="py-2">
+            <GradingThinkingLoader durationMs={GRADING_DELAY_MS} />
           </div>
         ) : isFinished && gradeReport ? (
           <div className="space-y-6">

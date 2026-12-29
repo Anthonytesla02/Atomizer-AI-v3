@@ -29,6 +29,9 @@ import {
   QUIZ_PASS_THRESHOLD,
 } from '../utils/studyLogic';
 import { CompletionAnimation, CompletionModalOverlay } from './CompletionAnimation';
+import { GradingThinkingLoader } from './GradingThinkingLoader';
+
+const GRADING_DELAY_MS = 3000;
 
 interface PracticeExercisesSectionProps {
   scopeId: string;
@@ -88,6 +91,14 @@ export function PracticeExercisesSection({
     scoreLabel: string;
   } | null>(null);
   const userNavigatedLessonRef = useRef<string | null>(null);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   // Restore exact saved question position whenever switching lessons or scope/course
   useEffect(() => {
@@ -172,6 +183,7 @@ export function PracticeExercisesSection({
 
     setGrading(true);
     setErrorMsg(null);
+    const startedAt = Date.now();
     let graded: { isCorrect: boolean; scorePct: number; feedback: string };
 
     try {
@@ -206,6 +218,13 @@ export function PracticeExercisesSection({
     } catch {
       graded = gradeExerciseAnswerLocally(cleaned, current.referenceAnswer);
     }
+
+    const elapsed = Date.now() - startedAt;
+    const remaining = Math.max(0, GRADING_DELAY_MS - elapsed);
+    if (remaining > 0) {
+      await new Promise((resolve) => window.setTimeout(resolve, remaining));
+    }
+    if (!isMountedRef.current) return;
 
     const record: ExerciseSubmissionRecord = {
       exerciseId: current.id,
@@ -408,7 +427,9 @@ export function PracticeExercisesSection({
           )}
 
           {/* Answer Editor */}
-          {showEditor ? (
+          {grading ? (
+            <GradingThinkingLoader compact durationMs={GRADING_DELAY_MS} />
+          ) : showEditor ? (
             <div className="space-y-3">
               <label
                 htmlFor={`answer-input-${current.id}`}

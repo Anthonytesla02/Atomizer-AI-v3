@@ -5,7 +5,7 @@
 
 import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { BarChart3, BookOpen, Cloud, LogIn, PlusSquare, Shield, User as UserIcon, X } from 'lucide-react';
+import { BarChart3, BookOpen, Cloud, LogIn, MessageCircleMore, PlusSquare, Shield, User as UserIcon, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import defaultCourseRaw from './data/chemistry2e.json';
 import physicsCourseRaw from './data/collegePhysics2e.json';
@@ -288,6 +288,7 @@ function StudyApp() {
   } | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const [tutorOpen, setTutorOpen] = useState(false);
   const [dismissedDefaultIds, setDismissedDefaultIds] = useState<string[]>(() =>
     Array.from(loadDismissedDefaultIds())
   );
@@ -2048,10 +2049,10 @@ function StudyApp() {
   );
 
   return (
-    <div className="min-h-screen bg-[#F7F8FA] text-[#182230] flex flex-col pb-[calc(5rem+var(--safe-bottom))] md:pb-8">
-      {/* 3-Zone Top Bar Contract */}
-      <header className="sticky top-0 z-40 bg-[#F7F8FA] border-b border-[#182230]/10 pt-[var(--safe-top)]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 md:h-16 flex items-center justify-between gap-8">
+    <div className="min-h-screen bg-[#F7F8FA] text-[#182230] flex flex-col pb-[calc(6.25rem+var(--safe-bottom))] md:pb-8">
+      {/* 3-Zone Top Bar Contract with Glassmorphism */}
+      <header className="sticky top-0 z-40 bg-[#F7F8FA]/72 backdrop-blur-xl border-b border-white/70 shadow-[0_2px_20px_rgba(24,34,48,0.05)] pt-[var(--safe-top)]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 md:h-[68px] flex items-center justify-between gap-6">
           {/* Zone 1: Single text wordmark */}
           <button
             type="button"
@@ -2061,13 +2062,18 @@ function StudyApp() {
             Atomize
           </button>
 
-          {/* Zone 2: Clean single-line text nav links */}
-          <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-[#182230]/75">
+          {/* Zone 2: Floating frosted glass pill nav capsule */}
+          <nav
+            aria-label="Primary navigation"
+            className="hidden md:flex items-center gap-1 p-1.5 rounded-2xl bg-white/72 backdrop-blur-xl border border-white/85 shadow-[0_6px_24px_rgba(24,34,48,0.07)] text-sm font-medium"
+          >
             <button
               type="button"
               onClick={() => setView('library')}
-              className={`py-1 hover:text-[#182230] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                view === 'library' ? 'text-[#182230] underline underline-offset-8 decoration-2 decoration-[#1D4ED8]' : ''
+              className={`px-3.5 py-2 rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                view === 'library'
+                  ? 'bg-[#182230] text-white shadow-[0_4px_12px_rgba(24,34,48,0.18)]'
+                  : 'text-[#182230]/75 hover:text-[#182230] hover:bg-[#182230]/6'
               }`}
             >
               Library
@@ -2075,8 +2081,10 @@ function StudyApp() {
             <button
               type="button"
               onClick={() => setView('portal')}
-              className={`py-1 hover:text-[#182230] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                view === 'portal' ? 'text-[#182230] underline underline-offset-8 decoration-2 decoration-[#1D4ED8]' : ''
+              className={`px-3.5 py-2 rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                view === 'portal'
+                  ? 'bg-[#182230] text-white shadow-[0_4px_12px_rgba(24,34,48,0.18)]'
+                  : 'text-[#182230]/75 hover:text-[#182230] hover:bg-[#182230]/6'
               }`}
             >
               Add Course
@@ -2084,8 +2092,10 @@ function StudyApp() {
             <button
               type="button"
               onClick={() => setView('focus')}
-              className={`py-1 hover:text-[#182230] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                view === 'focus' ? 'text-[#182230] underline underline-offset-8 decoration-2 decoration-[#1D4ED8]' : ''
+              className={`px-3.5 py-2 rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                view === 'focus'
+                  ? 'bg-[#182230] text-white shadow-[0_4px_12px_rgba(24,34,48,0.18)]'
+                  : 'text-[#182230]/75 hover:text-[#182230] hover:bg-[#182230]/6'
               }`}
             >
               Focus Lock
@@ -2093,8 +2103,10 @@ function StudyApp() {
             <button
               type="button"
               onClick={() => setView('analytics')}
-              className={`py-1 hover:text-[#182230] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                view === 'analytics' ? 'text-[#182230] underline underline-offset-8 decoration-2 decoration-[#1D4ED8]' : ''
+              className={`px-3.5 py-2 rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                view === 'analytics'
+                  ? 'bg-[#182230] text-white shadow-[0_4px_12px_rgba(24,34,48,0.18)]'
+                  : 'text-[#182230]/75 hover:text-[#182230] hover:bg-[#182230]/6'
               }`}
             >
               Analytics
@@ -2103,8 +2115,10 @@ function StudyApp() {
               <button
                 type="button"
                 onClick={() => void handleSelectCourse(activeCourse.id)}
-                className={`py-1 hover:text-[#182230] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  view === 'reader' ? 'text-[#182230] underline underline-offset-8 decoration-2 decoration-[#1D4ED8]' : ''
+                className={`px-3.5 py-2 rounded-xl transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                  view === 'reader'
+                    ? 'bg-[#182230] text-white shadow-[0_4px_12px_rgba(24,34,48,0.18)]'
+                    : 'text-[#182230]/75 hover:text-[#182230] hover:bg-[#182230]/6'
                 }`}
               >
                 Study Room
@@ -2118,7 +2132,7 @@ function StudyApp() {
               <button
                 type="button"
                 onClick={() => setAccountModalOpen(true)}
-                className="inline-flex items-center gap-2 px-3.5 py-2 min-h-[40px] bg-[#182230]/6 text-[#182230] text-xs font-semibold rounded-xl hover:bg-[#182230]/12 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-2 px-3.5 py-2 min-h-[40px] bg-white/75 backdrop-blur-md border border-[#182230]/10 text-[#182230] text-xs font-semibold rounded-2xl shadow-[0_2px_10px_rgba(24,34,48,0.05)] hover:bg-white/95 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 title={`Account & Cloud Sync (${user.email || user.displayName || 'Learner'})`}
               >
                 <Cloud
@@ -2133,7 +2147,7 @@ function StudyApp() {
               <button
                 type="button"
                 onClick={() => void handleSignIn()}
-                className="inline-flex items-center gap-2 px-4 py-2 min-h-[40px] bg-[#1D4ED8] text-white text-xs font-semibold rounded-xl hover:bg-[#1D4ED8]/90 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2 min-h-[40px] bg-[#1D4ED8] text-white text-xs font-semibold rounded-2xl shadow-[0_6px_16px_rgba(29,78,216,0.25)] hover:bg-[#1D4ED8]/90 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Sign In</span>
@@ -2305,73 +2319,135 @@ function StudyApp() {
         )}
       </main>
 
-      {/* Mobile Bottom Thumb-Zone Navigation (total sticky <= 14% mobile height) */}
+      {/* Floating Dual-Island Glassmorphic Mobile Navigation Dock */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#F7F8FA] border-t border-[#182230]/10 pb-[var(--safe-bottom)]"
+        className="md:hidden fixed left-0 right-0 bottom-[calc(0.75rem+var(--safe-bottom))] z-40 px-3 flex items-center justify-center gap-2.5 pointer-events-none"
       >
-        <div className="h-14 grid grid-cols-5 items-center">
+        {/* Main Navigation Capsule */}
+        <div className="pointer-events-auto flex items-center gap-0.5 p-1.5 rounded-[28px] bg-white/76 backdrop-blur-xl border border-white/80 shadow-[0_12px_36px_rgba(24,34,48,0.14),0_2px_8px_rgba(24,34,48,0.06)]">
           <button
             type="button"
-            onClick={() => setView('library')}
-            className={`h-full flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
-              view === 'library' ? 'text-[#1D4ED8]' : 'text-[#182230]/65'
-            }`}
-          >
-            <BookOpen className="w-5 h-5" aria-hidden="true" />
-            <span>Library</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setView('portal')}
-            className={`h-full flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
-              view === 'portal' ? 'text-[#1D4ED8]' : 'text-[#182230]/65'
-            }`}
-          >
-            <PlusSquare className="w-5 h-5" aria-hidden="true" />
-            <span>Add</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setView('focus')}
-            className={`h-full flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
-              view === 'focus' ? 'text-[#1D4ED8]' : 'text-[#182230]/65'
-            }`}
-          >
-            <Shield className="w-5 h-5" aria-hidden="true" />
-            <span>Focus</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setView('analytics')}
-            className={`h-full flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
-              view === 'analytics' ? 'text-[#1D4ED8]' : 'text-[#182230]/65'
-            }`}
-          >
-            <BarChart3 className="w-5 h-5" aria-hidden="true" />
-            <span>Metrics</span>
-          </button>
-
-          <button
-            type="button"
+            aria-label="Library"
+            title="Library"
+            aria-current={view === 'library' ? 'page' : undefined}
             onClick={() => {
+              setTutorOpen(false);
+              setView('library');
+            }}
+            className={`min-h-[44px] min-w-[44px] h-11 w-[46px] flex items-center justify-center rounded-[18px] transition-all cursor-pointer ${
+              view === 'library' && !tutorOpen
+                ? 'bg-[#182230] text-white shadow-[0_6px_14px_rgba(24,34,48,0.22)]'
+                : 'text-[#182230]/80 hover:bg-[#182230]/6'
+            }`}
+          >
+            <BookOpen className="w-[21px] h-[21px]" strokeWidth={view === 'library' && !tutorOpen ? 2.25 : 2} aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            aria-label="Add Course"
+            title="Add Course"
+            aria-current={view === 'portal' ? 'page' : undefined}
+            onClick={() => {
+              setTutorOpen(false);
+              setView('portal');
+            }}
+            className={`min-h-[44px] min-w-[44px] h-11 w-[46px] flex items-center justify-center rounded-[18px] transition-all cursor-pointer ${
+              view === 'portal' && !tutorOpen
+                ? 'bg-[#182230] text-white shadow-[0_6px_14px_rgba(24,34,48,0.22)]'
+                : 'text-[#182230]/80 hover:bg-[#182230]/6'
+            }`}
+          >
+            <PlusSquare className="w-[21px] h-[21px]" strokeWidth={view === 'portal' && !tutorOpen ? 2.25 : 2} aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            aria-label="Focus Lock"
+            title="Focus Lock"
+            aria-current={view === 'focus' ? 'page' : undefined}
+            onClick={() => {
+              setTutorOpen(false);
+              setView('focus');
+            }}
+            className={`min-h-[44px] min-w-[44px] h-11 w-[46px] flex items-center justify-center rounded-[18px] transition-all cursor-pointer ${
+              view === 'focus' && !tutorOpen
+                ? 'bg-[#182230] text-white shadow-[0_6px_14px_rgba(24,34,48,0.22)]'
+                : 'text-[#182230]/80 hover:bg-[#182230]/6'
+            }`}
+          >
+            <Shield className="w-[21px] h-[21px]" strokeWidth={view === 'focus' && !tutorOpen ? 2.25 : 2} aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            aria-label="Metrics"
+            title="Metrics"
+            aria-current={view === 'analytics' ? 'page' : undefined}
+            onClick={() => {
+              setTutorOpen(false);
+              setView('analytics');
+            }}
+            className={`min-h-[44px] min-w-[44px] h-11 w-[46px] flex items-center justify-center rounded-[18px] transition-all cursor-pointer ${
+              view === 'analytics' && !tutorOpen
+                ? 'bg-[#182230] text-white shadow-[0_6px_14px_rgba(24,34,48,0.22)]'
+                : 'text-[#182230]/80 hover:bg-[#182230]/6'
+            }`}
+          >
+            <BarChart3 className="w-[21px] h-[21px]" strokeWidth={view === 'analytics' && !tutorOpen ? 2.25 : 2} aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            aria-label="Study Room"
+            title="Study Room"
+            aria-current={view === 'reader' ? 'page' : undefined}
+            onClick={() => {
+              setTutorOpen(false);
               if (activeCourse) {
                 void handleSelectCourse(activeCourse.id);
               } else {
                 setView('portal');
               }
             }}
-            className={`h-full flex flex-col items-center justify-center gap-0.5 text-[10px] font-medium cursor-pointer ${
-              view === 'reader' ? 'text-[#1D4ED8]' : 'text-[#182230]/65'
+            className={`min-h-[44px] min-w-[44px] h-11 w-[46px] flex items-center justify-center rounded-[18px] transition-all cursor-pointer ${
+              view === 'reader' && !tutorOpen
+                ? 'bg-[#182230] text-white shadow-[0_6px_14px_rgba(24,34,48,0.22)]'
+                : 'text-[#182230]/80 hover:bg-[#182230]/6'
             }`}
           >
-            <UserIcon className="w-5 h-5" aria-hidden="true" />
-            <span>Study</span>
+            <UserIcon className="w-[21px] h-[21px]" strokeWidth={view === 'reader' && !tutorOpen ? 2.25 : 2} aria-hidden="true" />
           </button>
         </div>
+
+        {/* Detached AI Tutor Chat Button */}
+        <button
+          type="button"
+          aria-label={tutorOpen ? 'Close Lesson AI Tutor' : 'Open Lesson AI Tutor'}
+          title={activeCourse ? 'Lesson AI Tutor' : 'Open a course to chat with Tutor'}
+          onClick={() => {
+            if (activeCourse) {
+              setTutorOpen((prev) => !prev);
+            } else if (courses.length > 0) {
+              void handleSelectCourse(courses[0].id);
+              setTutorOpen(true);
+            } else {
+              setView('portal');
+            }
+          }}
+          className={`pointer-events-auto h-[56px] w-[56px] shrink-0 flex items-center justify-center rounded-[24px] backdrop-blur-xl border shadow-[0_12px_36px_rgba(24,34,48,0.14),0_2px_8px_rgba(24,34,48,0.06)] transition-all cursor-pointer ${
+            tutorOpen
+              ? 'bg-[#182230] text-white border-[#182230]'
+              : 'bg-white/76 text-[#182230] border-white/80 hover:bg-white/90'
+          }`}
+        >
+          {tutorOpen ? (
+            <X className="w-[21px] h-[21px]" strokeWidth={2.25} aria-hidden="true" />
+          ) : (
+            <MessageCircleMore className="w-[22px] h-[22px]" strokeWidth={2.15} aria-hidden="true" />
+          )}
+        </button>
       </nav>
 
       {/* Full-Screen Uncloseable Bounce Mask Modal */}
@@ -2438,6 +2514,8 @@ function StudyApp() {
           lessons={activeLessons}
           activeLessonIndex={activeLessonIndex}
           activeModuleIndex={activeModuleIndex}
+          open={tutorOpen}
+          onOpenChange={setTutorOpen}
         />
       )}
 
@@ -2448,14 +2526,14 @@ function StudyApp() {
           role="dialog"
           aria-modal="true"
           aria-label="Account and Cloud Sync"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/60 pt-[calc(1rem+var(--safe-top))] pb-[calc(1rem+var(--safe-bottom))] pl-[calc(1rem+var(--safe-left))] pr-[calc(1rem+var(--safe-right))]"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/45 backdrop-blur-md pt-[calc(1rem+var(--safe-top))] pb-[calc(1rem+var(--safe-bottom))] pl-[calc(1rem+var(--safe-left))] pr-[calc(1rem+var(--safe-right))]"
           onClick={() => setAccountModalOpen(false)}
         >
           <div
-            className="w-full max-w-2xl max-h-[calc(100dvh-2rem-var(--safe-top)-var(--safe-bottom))] flex flex-col bg-[#F7F8FA] border border-[#182230]/12 rounded-2xl overflow-hidden"
+            className="w-full max-w-2xl max-h-[calc(100dvh-2rem-var(--safe-top)-var(--safe-bottom))] flex flex-col bg-[#F7F8FA]/88 backdrop-blur-2xl border border-white/75 shadow-[0_24px_64px_rgba(24,34,48,0.22)] rounded-3xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between px-4 sm:px-5 pt-4 pb-3 border-b border-[#182230]/10 shrink-0 bg-[#F7F8FA]">
+            <div className="flex items-center justify-between px-4 sm:px-5 pt-4 pb-3 border-b border-[#182230]/10 shrink-0 bg-white/60 backdrop-blur-md">
               <p className="text-sm font-bold text-[#182230]">Account & Reinstall Backup</p>
               <button
                 type="button"
