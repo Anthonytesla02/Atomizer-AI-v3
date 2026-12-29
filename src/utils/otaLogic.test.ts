@@ -2,8 +2,11 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   compareVersions,
+  computeDownloadMetrics,
   evaluateOtaUpdate,
   formatBytesCompact,
+  formatEtaCompact,
+  formatTransferSpeed,
   isAllowedOtaBundleUrl,
   isSafeArchiveEntryPath,
   isSafeBundleFilename,
@@ -156,5 +159,34 @@ describe('otaLogic', () => {
       isNativeAndroid: true,
     });
     assert.equal(sameBuildCheck.status, 'up-to-date');
+  });
+
+  it('formats transfer speed, ETA, and computes live download metrics', () => {
+    assert.equal(formatTransferSpeed(0), '');
+    assert.equal(formatTransferSpeed(512_000), '500 KB/s');
+    assert.equal(formatTransferSpeed(2.5 * 1024 * 1024), '2.5 MB/s');
+
+    assert.equal(formatEtaCompact(-1), '');
+    assert.equal(formatEtaCompact(0.8), 'Almost done…');
+    assert.equal(formatEtaCompact(14.2), '~15s left');
+    assert.equal(formatEtaCompact(75), '~1m 15s left');
+    assert.equal(formatEtaCompact(120), '~2m left');
+
+    assert.deepEqual(
+      computeDownloadMetrics({
+        bytesDownloaded: 15_000_000,
+        totalBytes: 30_000_000,
+        speedBytesPerSec: 3_000_000,
+      }),
+      { percent: 50, etaSeconds: 5 }
+    );
+    assert.deepEqual(
+      computeDownloadMetrics({
+        bytesDownloaded: 100,
+        totalBytes: 0,
+        speedBytesPerSec: 50,
+      }),
+      { percent: 0, etaSeconds: -1 }
+    );
   });
 });

@@ -18,8 +18,19 @@
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: #F7F8FA;
+    background-color: #EEF2F8;
     color: #182230;
+  }
+
+  body {
+    background-color: #EEF2F8;
+    background-image:
+      radial-gradient(60rem 40rem at 12% -6%, rgba(59, 130, 246, 0.22), transparent 62%),
+      radial-gradient(48rem 36rem at 92% 8%, rgba(29, 78, 216, 0.16), transparent 60%),
+      radial-gradient(54rem 42rem at 82% 86%, rgba(96, 165, 250, 0.20), transparent 64%),
+      radial-gradient(44rem 34rem at 10% 82%, rgba(148, 163, 184, 0.22), transparent 60%);
+    background-attachment: fixed;
+    min-height: 100vh;
   }
 
   h1, h2, h3 {
@@ -29,6 +40,74 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Authentic frosted glass surfaces with specular top highlights and strong backdrop refraction */
+.glass-header {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.56) 0%, rgba(244, 247, 252, 0.34) 100%);
+  -webkit-backdrop-filter: blur(26px) saturate(190%);
+  backdrop-filter: blur(26px) saturate(190%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.68);
+  box-shadow:
+    0 4px 28px rgba(24, 34, 48, 0.06),
+    inset 0 -1px 0 rgba(24, 34, 48, 0.05);
+}
+
+.glass-dock {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.54) 0%, rgba(255, 255, 255, 0.26) 55%, rgba(235, 243, 255, 0.36) 100%);
+  -webkit-backdrop-filter: blur(28px) saturate(210%);
+  backdrop-filter: blur(28px) saturate(210%);
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  box-shadow:
+    0 14px 40px rgba(24, 34, 48, 0.16),
+    0 3px 10px rgba(24, 34, 48, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.glass-pill {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.52) 0%, rgba(255, 255, 255, 0.28) 100%);
+  -webkit-backdrop-filter: blur(24px) saturate(195%);
+  backdrop-filter: blur(24px) saturate(195%);
+  border: 1px solid rgba(255, 255, 255, 0.76);
+  box-shadow:
+    0 8px 26px rgba(24, 34, 48, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -1px 0 rgba(24, 34, 48, 0.04);
+}
+
+.glass-modal {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.68) 0%, rgba(244, 248, 255, 0.52) 100%);
+  -webkit-backdrop-filter: blur(34px) saturate(200%);
+  backdrop-filter: blur(34px) saturate(200%);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow:
+    0 28px 72px rgba(15, 23, 42, 0.26),
+    0 4px 16px rgba(15, 23, 42, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.glass-card {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.64) 0%, rgba(246, 249, 255, 0.42) 100%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.74);
+  box-shadow:
+    0 10px 30px rgba(24, 34, 48, 0.07),
+    inset 0 1px 0 rgba(255, 255, 255, 0.88);
+}
+
+.glass-dark-pill {
+  background: linear-gradient(160deg, rgba(24, 34, 48, 0.92) 0%, rgba(11, 18, 32, 0.88) 55%, rgba(20, 31, 48, 0.94) 100%);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid rgba(191, 219, 254, 0.24);
+  box-shadow:
+    0 18px 46px rgba(15, 23, 42, 0.34),
+    0 0 0 1px rgba(255, 255, 255, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -1px 0 rgba(59, 130, 246, 0.14);
 }
 
 @keyframes skeleton-shimmer {
@@ -61,8 +140,15 @@
   .anim-think-ring,
   .anim-think-core,
   .anim-think-dot,
-  .anim-think-progress {
+  .anim-think-progress,
+  .anim-thinking-shimmer,
+  .anim-indeterminate-bar {
     animation: none !important;
+  }
+  .anim-thinking-shimmer {
+    background: none !important;
+    color: #E2E8F0 !important;
+    -webkit-text-fill-color: #E2E8F0 !important;
   }
 }
 
@@ -273,5 +359,48 @@
 .anim-think-progress {
   animation: think-progress 3s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
 }
+
+@keyframes thinking-shimmer {
+  0% {
+    background-position: 160% 50%;
+  }
+  100% {
+    background-position: -60% 50%;
+  }
+}
+
+.anim-thinking-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    rgba(148, 163, 184, 0.68) 0%,
+    rgba(191, 219, 254, 0.92) 38%,
+    #ffffff 50%,
+    rgba(191, 219, 254, 0.92) 62%,
+    rgba(148, 163, 184, 0.68) 100%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: thinking-shimmer 2.1s linear infinite;
+}
+
+@keyframes indeterminate-bar {
+  0% {
+    transform: translateX(-100%) scaleX(0.35);
+  }
+  50% {
+    transform: translateX(40%) scaleX(0.55);
+  }
+  100% {
+    transform: translateX(220%) scaleX(0.35);
+  }
+}
+
+.anim-indeterminate-bar {
+  animation: indeterminate-bar 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
 
 

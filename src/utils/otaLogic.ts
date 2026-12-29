@@ -186,3 +186,47 @@ export function formatBytesCompact(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
+
+export type OtaProgressStage =
+  | 'connecting'
+  | 'downloading'
+  | 'verifying'
+  | 'extracting'
+  | 'applying';
+
+export function formatTransferSpeed(bytesPerSec: number): string {
+  if (!Number.isFinite(bytesPerSec) || bytesPerSec <= 0) return '';
+  if (bytesPerSec < 1024 * 1024) {
+    return `${Math.max(1, Math.round(bytesPerSec / 1024))} KB/s`;
+  }
+  return `${(bytesPerSec / (1024 * 1024)).toFixed(1)} MB/s`;
+}
+
+export function formatEtaCompact(seconds: number): string {
+  if (!Number.isFinite(seconds) || seconds < 0) return '';
+  const rounded = Math.ceil(seconds);
+  if (rounded <= 1) return 'Almost done…';
+  if (rounded < 60) return `~${rounded}s left`;
+  const mins = Math.floor(rounded / 60);
+  const secs = rounded % 60;
+  return secs > 0 ? `~${mins}m ${secs}s left` : `~${mins}m left`;
+}
+
+export function computeDownloadMetrics(params: {
+  bytesDownloaded: number;
+  totalBytes: number;
+  speedBytesPerSec: number;
+}): { percent: number; etaSeconds: number } {
+  const { bytesDownloaded, totalBytes, speedBytesPerSec } = params;
+  const safeRead = Math.max(0, Number.isFinite(bytesDownloaded) ? bytesDownloaded : 0);
+  const safeTotal = Math.max(0, Number.isFinite(totalBytes) ? totalBytes : 0);
+  const safeSpeed = Math.max(0, Number.isFinite(speedBytesPerSec) ? speedBytesPerSec : 0);
+
+  const percent =
+    safeTotal > 0 ? Math.max(0, Math.min(100, Math.round((safeRead / safeTotal) * 100))) : 0;
+  const remaining = Math.max(0, safeTotal - safeRead);
+  const etaSeconds = safeTotal > 0 && safeSpeed > 0 ? remaining / safeSpeed : -1;
+
+  return { percent, etaSeconds };
+}
+

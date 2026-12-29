@@ -5,8 +5,18 @@ import {
   evaluateOtaUpdate,
   type OtaCheckResult,
   type OtaManifest,
+  type OtaProgressStage,
   validateOtaManifest,
 } from '../utils/otaLogic';
+
+export interface OtaDownloadProgress {
+  stage: OtaProgressStage;
+  bytesDownloaded: number;
+  totalBytes: number;
+  percent: number;
+  speedBytesPerSec: number;
+  etaSeconds: number;
+}
 
 interface OtaNativeBundleInfo {
   source: 'builtin' | 'ota';
@@ -28,7 +38,12 @@ interface OtaUpdaterNativePlugin {
     bundleUrl: string;
     sha256: string;
     minNativeVersion: number;
+    sizeBytes?: number;
   }): Promise<{ applied: boolean; version: string; buildId: string }>;
+  addListener(
+    eventName: 'otaProgress',
+    listenerFunc: (progress: OtaDownloadProgress) => void
+  ): Promise<{ remove: () => Promise<void> }>;
 }
 
 const OtaUpdaterNative = registerPlugin<OtaUpdaterNativePlugin>('OtaUpdater');
@@ -225,6 +240,32 @@ export async function checkForOtaUpdate(): Promise<OtaCheckResult> {
   }
 }
 
+export async function addOtaProgressListener(
+  onProgress: (progress: OtaDownloadProgress) => void
+): Promise<() => void> {
+  if (!isNativeAndroidOtaAvailable()) {
+    return () => {};
+  }
+  try {
+    const handle = await OtaUpdaterNative.addListener('otaProgress', (data) => {
+      if (!data || typeof data !== 'object') return;
+      onProgress({
+        stage: data.stage || 'downloading',
+        bytesDownloaded: Number(data.bytesDownloaded) || 0,
+        totalBytes: Number(data.totalBytes) || 0,
+        percent: Math.max(0, Math.min(100, Math.round(Number(data.percent) || 0))),
+        speedBytesPerSec: Number(data.speedBytesPerSec) || 0,
+        etaSeconds: typeof data.etaSeconds === 'number' ? data.etaSeconds : -1,
+      });
+    });
+    return () => {
+      void handle.remove().catch(() => {});
+    };
+  } catch {
+    return () => {};
+  }
+}
+
 export async function applyOtaUpdate(
   manifest: OtaManifest
 ): Promise<{ ok: boolean; message: string }> {
@@ -245,6 +286,7 @@ export async function applyOtaUpdate(
       bundleUrl: resolvedUrl,
       sha256: manifest.sha256,
       minNativeVersion: manifest.minNativeVersion,
+      sizeBytes: manifest.sizeBytes,
     });
     return { ok: true, message: `Updated to v${manifest.version}. Reloading…` };
   } catch (err) {

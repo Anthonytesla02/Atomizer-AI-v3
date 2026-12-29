@@ -386,10 +386,10 @@ export function FloatingTutorAvatar({
           role="dialog"
           aria-label="Lesson AI Tutor Chat"
           style={popupDesktopStyle}
-          className="fixed z-50 inset-x-3 bottom-[calc(5.75rem+var(--safe-bottom))] sm:inset-auto sm:w-[380px] max-h-[68vh] sm:max-h-[540px] bg-white/86 backdrop-blur-2xl border border-white/80 rounded-3xl shadow-[0_24px_64px_rgba(24,34,48,0.22)] flex flex-col overflow-hidden"
+          className="glass-modal fixed z-50 inset-x-3 bottom-[calc(5.75rem+var(--safe-bottom))] sm:inset-auto sm:w-[380px] max-h-[68vh] sm:max-h-[540px] rounded-3xl flex flex-col overflow-hidden"
         >
           {/* Header */}
-          <div className="px-4 py-3 border-b border-[#182230]/10 bg-[#F7F8FA]/70 backdrop-blur-md space-y-2">
+          <div className="px-4 py-3 border-b border-white/60 bg-white/32 backdrop-blur-md space-y-2">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <Bot className="w-4 h-4 text-[#1D4ED8] shrink-0" aria-hidden="true" />
@@ -459,7 +459,7 @@ export function FloatingTutorAvatar({
           </div>
 
           {/* Messages Area */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-3 min-h-[190px] bg-white/55">
+          <div className="flex-1 overflow-y-auto p-4 space-y-3 min-h-[190px] bg-white/22">
             {messages.length === 0 ? (
               <div className="space-y-3 pt-1">
                 <p className="text-xs text-[#182230]/70 leading-relaxed">
@@ -543,7 +543,7 @@ export function FloatingTutorAvatar({
               e.preventDefault();
               void sendQuestion(input);
             }}
-            className="p-3 border-t border-[#182230]/10 bg-[#F7F8FA]/70 backdrop-blur-md flex items-center gap-2"
+            className="p-3 border-t border-white/55 bg-white/30 backdrop-blur-md flex items-center gap-2"
           >
             <input
               type="text"
@@ -551,7 +551,7 @@ export function FloatingTutorAvatar({
               onChange={(e) => setInput(e.target.value)}
               placeholder="Ask about this lesson…"
               aria-label="Ask a question about this lesson"
-              className="flex-1 min-w-0 min-h-[42px] px-3 py-2 text-xs bg-white/85 border border-[#182230]/12 rounded-xl text-[#182230] placeholder:text-[#182230]/45 focus:outline-none focus:border-[#1D4ED8]"
+              className="flex-1 min-w-0 min-h-[42px] px-3 py-2 text-xs bg-white/68 border border-white/75 rounded-xl text-[#182230] placeholder:text-[#182230]/50 focus:outline-none focus:border-[#1D4ED8]"
             />
             <button
               type="submit"
@@ -563,7 +563,7 @@ export function FloatingTutorAvatar({
             </button>
           </form>
 
-          <div className="hidden md:flex px-4 py-1.5 bg-[#F7F8FA]/70 border-t border-[#182230]/6 items-center justify-center gap-1 text-[10px] text-[#182230]/45">
+          <div className="hidden md:flex px-4 py-1.5 bg-white/24 border-t border-white/40 items-center justify-center gap-1 text-[10px] text-[#182230]/55">
             <GripHorizontal className="w-3 h-3" aria-hidden="true" />
             <span>Drag the floating tutor button anywhere on screen</span>
           </div>

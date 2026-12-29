@@ -58,10 +58,12 @@ import {
 } from './lib/focusLockBridge';
 import {
   type ActiveBundleSummary,
+  addOtaProgressListener,
   applyOtaUpdate,
   checkForOtaUpdate,
   confirmOtaBundleReady,
   getActiveBundleInfo,
+  type OtaDownloadProgress,
   rollbackOtaToBuiltin,
   shouldRunAutoOtaCheck,
 } from './lib/otaUpdater';
@@ -323,6 +325,8 @@ function StudyApp() {
   const [otaCheckResult, setOtaCheckResult] = useState<OtaCheckResult | null>(null);
   const [otaChecking, setOtaChecking] = useState(false);
   const [otaInstalling, setOtaInstalling] = useState(false);
+  const [otaProgress, setOtaProgress] = useState<OtaDownloadProgress | null>(null);
+  const [otaInstallStartedAt, setOtaInstallStartedAt] = useState<number | null>(null);
   const [otaFeedback, setOtaFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [otaBannerDismissed, setOtaBannerDismissed] = useState(false);
   const [clockTick, setClockTick] = useState(() => Date.now());
@@ -2001,10 +2005,21 @@ function StudyApp() {
 
   async function handleInstallOtaUpdate(manifest: OtaManifest) {
     setOtaInstalling(true);
+    setOtaProgress(null);
+    setOtaInstallStartedAt(Date.now());
     setOtaFeedback(null);
-    const res = await applyOtaUpdate(manifest);
-    setOtaInstalling(false);
-    setOtaFeedback({ kind: res.ok ? 'ok' : 'err', text: res.message });
+    const removeListener = await addOtaProgressListener((next) => {
+      setOtaProgress(next);
+    });
+    try {
+      const res = await applyOtaUpdate(manifest);
+      setOtaFeedback({ kind: res.ok ? 'ok' : 'err', text: res.message });
+    } finally {
+      removeListener();
+      setOtaInstalling(false);
+      setOtaProgress(null);
+      setOtaInstallStartedAt(null);
+    }
   }
 
   async function handleRollbackOta() {
@@ -2025,6 +2040,8 @@ function StudyApp() {
       checkResult={otaCheckResult}
       checking={otaChecking}
       installing={otaInstalling}
+      progress={otaProgress}
+      startedAt={otaInstallStartedAt}
       feedback={otaFeedback}
       onCheck={() => void handleCheckForUpdates()}
       onInstall={(manifest) => void handleInstallOtaUpdate(manifest)}
@@ -2057,9 +2074,9 @@ function StudyApp() {
   );
 
   return (
-    <div className="min-h-screen bg-[#F7F8FA] text-[#182230] flex flex-col pb-[calc(6.25rem+var(--safe-bottom))] md:pb-8">
-      {/* 3-Zone Top Bar Contract with Glassmorphism */}
-      <header className="sticky top-0 z-40 bg-[#F7F8FA]/72 backdrop-blur-xl border-b border-white/70 shadow-[0_2px_20px_rgba(24,34,48,0.05)] pt-[var(--safe-top)]">
+    <div className="min-h-screen text-[#182230] flex flex-col pb-[calc(6.25rem+var(--safe-bottom))] md:pb-8">
+      {/* 3-Zone Top Bar Contract with Rich Frosted Glassmorphism */}
+      <header className="glass-header sticky top-0 z-40 pt-[var(--safe-top)]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 md:h-[68px] flex items-center justify-between gap-6">
           {/* Zone 1: Single text wordmark */}
           <button
@@ -2073,7 +2090,7 @@ function StudyApp() {
           {/* Zone 2: Floating frosted glass pill nav capsule */}
           <nav
             aria-label="Primary navigation"
-            className="hidden md:flex items-center gap-1 p-1.5 rounded-2xl bg-white/72 backdrop-blur-xl border border-white/85 shadow-[0_6px_24px_rgba(24,34,48,0.07)] text-sm font-medium"
+            className="glass-pill hidden md:flex items-center gap-1 p-1.5 rounded-2xl text-sm font-medium"
           >
             <button
               type="button"
@@ -2140,7 +2157,7 @@ function StudyApp() {
               <button
                 type="button"
                 onClick={() => setAccountModalOpen(true)}
-                className="inline-flex items-center gap-2 px-3.5 py-2 min-h-[40px] bg-white/75 backdrop-blur-md border border-[#182230]/10 text-[#182230] text-xs font-semibold rounded-2xl shadow-[0_2px_10px_rgba(24,34,48,0.05)] hover:bg-white/95 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="glass-pill inline-flex items-center gap-2 px-3.5 py-2 min-h-[40px] text-[#182230] text-xs font-semibold rounded-2xl hover:bg-white/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 title={`Account & Cloud Sync (${user.email || user.displayName || 'Learner'})`}
               >
                 <Cloud
@@ -2188,6 +2205,8 @@ function StudyApp() {
         <OtaUpdateBanner
           manifest={otaCheckResult.manifest}
           installing={otaInstalling}
+          progress={otaProgress}
+          startedAt={otaInstallStartedAt}
           error={otaFeedback?.kind === 'err' ? otaFeedback.text : null}
           onInstall={() => void handleInstallOtaUpdate(otaCheckResult.manifest)}
           onDismiss={() => setOtaBannerDismissed(true)}
@@ -2333,7 +2352,7 @@ function StudyApp() {
         className="md:hidden fixed left-0 right-0 bottom-[calc(0.75rem+var(--safe-bottom))] z-40 px-3 flex items-center justify-center gap-2.5 pointer-events-none"
       >
         {/* Main Navigation Capsule */}
-        <div className="pointer-events-auto flex items-center gap-0.5 p-1.5 rounded-[28px] bg-white/76 backdrop-blur-xl border border-white/80 shadow-[0_12px_36px_rgba(24,34,48,0.14),0_2px_8px_rgba(24,34,48,0.06)]">
+        <div className="glass-dock pointer-events-auto flex items-center gap-0.5 p-1.5 rounded-[28px]">
           <button
             type="button"
             aria-label="Library"
@@ -2444,10 +2463,10 @@ function StudyApp() {
               setView('portal');
             }
           }}
-          className={`pointer-events-auto h-[56px] w-[56px] shrink-0 flex items-center justify-center rounded-[24px] backdrop-blur-xl border shadow-[0_12px_36px_rgba(24,34,48,0.14),0_2px_8px_rgba(24,34,48,0.06)] transition-all cursor-pointer ${
+          className={`pointer-events-auto h-[56px] w-[56px] shrink-0 flex items-center justify-center rounded-[24px] transition-all cursor-pointer ${
             tutorOpen
-              ? 'bg-[#182230] text-white border-[#182230]'
-              : 'bg-white/76 text-[#182230] border-white/80 hover:bg-white/90'
+              ? 'bg-[#182230] text-white border border-white/25 shadow-[0_12px_34px_rgba(24,34,48,0.28)]'
+              : 'glass-dock text-[#182230] hover:bg-white/60'
           }`}
         >
           {tutorOpen ? (
@@ -2534,14 +2553,14 @@ function StudyApp() {
           role="dialog"
           aria-modal="true"
           aria-label="Account and Cloud Sync"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/45 backdrop-blur-md pt-[calc(1rem+var(--safe-top))] pb-[calc(1rem+var(--safe-bottom))] pl-[calc(1rem+var(--safe-left))] pr-[calc(1rem+var(--safe-right))]"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/38 backdrop-blur-md pt-[calc(1rem+var(--safe-top))] pb-[calc(1rem+var(--safe-bottom))] pl-[calc(1rem+var(--safe-left))] pr-[calc(1rem+var(--safe-right))]"
           onClick={() => setAccountModalOpen(false)}
         >
           <div
-            className="w-full max-w-2xl max-h-[calc(100dvh-2rem-var(--safe-top)-var(--safe-bottom))] flex flex-col bg-[#F7F8FA]/88 backdrop-blur-2xl border border-white/75 shadow-[0_24px_64px_rgba(24,34,48,0.22)] rounded-3xl overflow-hidden"
+            className="glass-modal w-full max-w-2xl max-h-[calc(100dvh-2rem-var(--safe-top)-var(--safe-bottom))] flex flex-col rounded-3xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between px-4 sm:px-5 pt-4 pb-3 border-b border-[#182230]/10 shrink-0 bg-white/60 backdrop-blur-md">
+            <div className="flex items-center justify-between px-4 sm:px-5 pt-4 pb-3 border-b border-white/60 shrink-0 bg-white/30 backdrop-blur-md">
               <p className="text-sm font-bold text-[#182230]">Account & Reinstall Backup</p>
               <button
                 type="button"

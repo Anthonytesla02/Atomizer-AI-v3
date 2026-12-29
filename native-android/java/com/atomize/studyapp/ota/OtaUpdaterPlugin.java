@@ -225,6 +225,12 @@ public class OtaUpdaterPlugin extends Plugin {
         String expectedSha = call.getString("sha256", "");
         Integer minNativeObj = call.getInt("minNativeVersion", 1);
         int minNativeVersion = minNativeObj != null ? minNativeObj : 1;
+        long expectedSizeBytes = 0L;
+        Double sizeObj = call.getDouble("sizeBytes");
+        if (sizeObj != null && sizeObj > 0) {
+            expectedSizeBytes = sizeObj.longValue();
+        }
+        final long manifestSizeBytes = expectedSizeBytes;
 
         if (version == null || !SAFE_VERSION_RE.matcher(version).matches()) {
             call.reject("Invalid OTA version identifier.");
@@ -261,13 +267,17 @@ public class OtaUpdaterPlugin extends Plugin {
                     throw new IllegalStateException("Could not create OTA bundle storage directory.");
                 }
 
-                // 1. Download zip over HTTPS and compute streaming SHA-256
-                String actualSha = downloadWithSha256(bundleUrl, tmpZip);
+                // 1. Download zip over HTTPS and compute streaming SHA-256 + live progress
+                emitProgress("connecting", 0L, manifestSizeBytes, 0, 0.0, -1);
+                String actualSha = downloadWithSha256(bundleUrl, tmpZip, manifestSizeBytes);
+                emitProgress("verifying", Math.max(manifestSizeBytes, tmpZip.length()), Math.max(manifestSizeBytes, tmpZip.length()), 100, 0.0, -1);
                 if (!actualSha.equalsIgnoreCase(expectedSha)) {
                     throw new SecurityException("Bundle integrity check failed (SHA-256 mismatch).");
                 }
 
                 // 2. Extract safely into staging directory with zip-slip protection
+                long finalSize = Math.max(manifestSizeBytes, tmpZip.length());
+                emitProgress("extracting", finalSize, finalSize, 100, 0.0, -1);
                 deleteRecursive(stagingDir);
                 if (!stagingDir.mkdirs()) {
                     throw new IllegalStateException("Could not create OTA staging directory.");
@@ -280,6 +290,7 @@ public class OtaUpdaterPlugin extends Plugin {
                 }
 
                 // 3. Move staging directory atomically into final versioned directory
+                emitProgress("applying", finalSize, finalSize, 100, 0.0, -1);
                 deleteRecursive(targetDir);
                 if (!stagingDir.renameTo(targetDir)) {
                     throw new IllegalStateException("Could not finalize extracted OTA bundle.");
@@ -379,7 +390,25 @@ public class OtaUpdaterPlugin extends Plugin {
         throw new IllegalStateException("Too many redirects while contacting OTA server.");
     }
 
-    private String downloadWithSha256(String urlString, File destFile) throws Exception {
+    private void emitProgress(
+            String stage,
+            long bytesDownloaded,
+            long totalBytes,
+            int percent,
+            double speedBytesPerSec,
+            int etaSeconds
+    ) {
+        JSObject payload = new JSObject();
+        payload.put("stage", stage);
+        payload.put("bytesDownloaded", bytesDownloaded);
+        payload.put("totalBytes", totalBytes);
+        payload.put("percent", percent);
+        payload.put("speedBytesPerSec", speedBytesPerSec);
+        payload.put("etaSeconds", etaSeconds);
+        notifyListeners("otaProgress", payload);
+    }
+
+    private String downloadWithSha256(String urlString, File destFile, long fallbackTotalBytes) throws Exception {
         HttpURLConnection conn = openConnectionWithRedirects(urlString, CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS, "application/zip");
 
         try {
@@ -388,13 +417,19 @@ public class OtaUpdaterPlugin extends Plugin {
                 throw new IllegalStateException("Server returned HTTP " + status + " while downloading update.");
             }
             long contentLength = conn.getContentLengthLong();
-            if (contentLength > MAX_BUNDLE_BYTES) {
+            long totalExpected = contentLength > 0 ? contentLength : fallbackTotalBytes;
+            if (totalExpected > MAX_BUNDLE_BYTES) {
                 throw new IllegalStateException("Update bundle exceeds maximum allowed size.");
             }
 
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             long totalRead = 0;
+            long startMs = System.currentTimeMillis();
+            long lastEmitMs = startMs;
+            double smoothedSpeed = 0.0;
             byte[] buffer = new byte[16384];
+            emitProgress("downloading", 0L, totalExpected, 0, 0.0, -1);
+
             try (InputStream in = new BufferedInputStream(conn.getInputStream());
                  FileOutputStream out = new FileOutputStream(destFile)) {
                 int read;
@@ -405,8 +440,28 @@ public class OtaUpdaterPlugin extends Plugin {
                     }
                     digest.update(buffer, 0, read);
                     out.write(buffer, 0, read);
+
+                    long nowMs = System.currentTimeMillis();
+                    if (nowMs - lastEmitMs >= 120) {
+                        double elapsedSec = Math.max(0.05, (nowMs - startMs) / 1000.0);
+                        double avgSpeed = totalRead / elapsedSec;
+                        smoothedSpeed = smoothedSpeed <= 0.0
+                                ? avgSpeed
+                                : (smoothedSpeed * 0.65) + (avgSpeed * 0.35);
+                        int pct = totalExpected > 0
+                                ? (int) Math.min(100, Math.round((totalRead * 100.0) / totalExpected))
+                                : 0;
+                        int etaSec = (totalExpected > 0 && smoothedSpeed > 0.0)
+                                ? (int) Math.ceil(Math.max(0, totalExpected - totalRead) / smoothedSpeed)
+                                : -1;
+                        emitProgress("downloading", totalRead, totalExpected, pct, smoothedSpeed, etaSec);
+                        lastEmitMs = nowMs;
+                    }
                 }
             }
+
+            long finalTotal = totalExpected > 0 ? totalExpected : totalRead;
+            emitProgress("downloading", totalRead, finalTotal, 100, smoothedSpeed, 0);
 
             byte[] hash = digest.digest();
             StringBuilder hex = new StringBuilder(hash.length * 2);
