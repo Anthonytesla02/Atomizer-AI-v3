@@ -1,0 +1,12 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+ota/bundles/*.zip
+.playwright-cli/
+.aistudio/
+public/assets/aistudio/
