@@ -81,21 +81,29 @@ Grading rules:
 3. Mark isCorrect = true when scorePct >= 70.
 4. Keep feedback crisp (1–3 sentences): explicitly note what matched and, if imperfect, what specific part or number/unit differed from the reference answer.`;
 
-  const modelsToTry = ['gemini-helium', 'gemini-3.5-flash-lite'];
-  for (const model of modelsToTry) {
+  const modelsToTry: Array<{ model: string; timeoutMs: number }> = [
+    { model: 'gemini-3.5-flash-lite', timeoutMs: 12_000 },
+    { model: 'gemini-helium', timeoutMs: 20_000 },
+  ];
+  for (const cfg of modelsToTry) {
     try {
-      const interaction = await ai.interactions.create({
-        model,
-        input: prompt,
-        system_instruction:
-          'You compare student answers strictly yet fairly against official textbook reference answers and return exact JSON grading.',
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-          schema: gradeSchema,
-        },
-        store: false,
-      });
+      const interaction = await Promise.race([
+        ai.interactions.create({
+          model: cfg.model,
+          input: prompt,
+          system_instruction:
+            'You compare student answers strictly yet fairly against official textbook reference answers and return exact JSON grading.',
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: gradeSchema,
+          },
+          store: false,
+        }),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error(`Grader ${cfg.model} timed out.`)), cfg.timeoutMs)
+        ),
+      ]);
 
       const parsed = JSON.parse(interaction.output_text || '{}') as {
         isCorrect?: boolean;

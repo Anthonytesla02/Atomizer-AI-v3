@@ -287,7 +287,7 @@ export function FloatingTutorAvatar({
     setLoading(true);
 
     const controller = new AbortController();
-    const timeoutId = window.setTimeout(() => controller.abort(), 30_000);
+    const timeoutId = window.setTimeout(() => controller.abort(), 45_000);
 
     try {
       const res = await fetch(buildApiUrl('/api/tutor/ask'), {

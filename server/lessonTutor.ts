@@ -100,34 +100,41 @@ STRICT GROUNDING RULES (MUST FOLLOW):
     content: [{ type: 'text', text: trimmedQuestion }],
   });
 
-  const modelsToTry = ['gemini-helium', 'gemini-3.5-flash-lite'];
+  const modelsToTry: Array<{ model: string; thinkingLevel?: 'minimal' | 'low'; timeoutMs: number }> = [
+    { model: 'gemini-3.5-flash-lite', thinkingLevel: 'minimal', timeoutMs: 15_000 },
+    { model: 'gemini-3.5-flash-lite', timeoutMs: 15_000 },
+    { model: 'gemini-helium', timeoutMs: 25_000 },
+  ];
   let lastError: unknown;
 
-  for (const model of modelsToTry) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const interaction = await ai.interactions.create({
-          model,
+  for (const cfg of modelsToTry) {
+    try {
+      const interaction = await Promise.race([
+        ai.interactions.create({
+          model: cfg.model,
           input: inputBlocks,
           system_instruction: systemInstruction,
-          generation_config: { thinking_level: 'low' },
+          ...(cfg.thinkingLevel
+            ? { generation_config: { thinking_level: cfg.thinkingLevel } }
+            : {}),
           store: false,
-        });
-        const text = interaction.output_text?.trim();
-        if (text) {
-          return { answer: text };
-        }
-      } catch (err: unknown) {
-        lastError = err;
-        const status =
-          (err as { status?: number; statusCode?: number })?.status ??
-          (err as { statusCode?: number })?.statusCode ??
-          0;
-        if ((status === 429 || status === 503 || status === 500) && attempt < 1) {
-          await new Promise((r) => setTimeout(r, 1500));
-          continue;
-        }
-        break;
+        }),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error(`Model ${cfg.model} timed out.`)), cfg.timeoutMs)
+        ),
+      ]);
+      const text = interaction.output_text?.trim();
+      if (text) {
+        return { answer: text };
+      }
+    } catch (err: unknown) {
+      lastError = err;
+      const status =
+        (err as { status?: number; statusCode?: number })?.status ??
+        (err as { statusCode?: number })?.statusCode ??
+        0;
+      if (status === 429 || status === 503 || status === 500) {
+        await new Promise((r) => setTimeout(r, 800));
       }
     }
   }
