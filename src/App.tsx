@@ -5,10 +5,11 @@
 
 import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { onAuthStateChanged, type User } from 'firebase/auth';
-import { BarChart3, Bell, BookOpen, Cloud, LogIn, MessageCircleMore, PlusSquare, Shield, User as UserIcon, X } from 'lucide-react';
+import { BarChart3, Bell, BookOpen, LogIn, MessageCircleMore, PlusSquare, Shield, User as UserIcon, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import defaultCourseRaw from './data/chemistry2e.json';
 import physicsCourseRaw from './data/collegePhysics2e.json';
+import { AccountModal } from './components/AccountModal';
 import { AnalyticsView } from './components/AnalyticsView';
 import { AuthModal } from './components/AuthModal';
 import { BounceScreenModal } from './components/BounceScreenModal';
@@ -25,6 +26,7 @@ import { OtaUpdateBanner, OtaUpdatePanel } from './components/OtaUpdateSection';
 import { TopicQuizModal } from './components/TopicQuizModal';
 import { APP_BUILD_ID, APP_VERSION, OTA_CHANNEL } from './lib/appVersion';
 import {
+  deleteAllUserDataFromFirestore,
   deleteCourseFromFirestore,
   ensureDefaultCourseInFirestore,
   fetchCourseLessonsFromFirestore,
@@ -35,15 +37,20 @@ import {
   saveUserAppState,
   saveUserProgressToFirestore,
   syncUserProfile,
+  updateUserProfileInFirestore,
   upgradeDefaultCourseIfNeeded,
 } from './lib/courseStore';
 import {
   auth,
   clearUserActivity,
+  deleteCurrentAuthAccount,
   readUserLastActive,
   recordUserActivity,
   signOutAccount,
+  updateAccountDisplayName,
 } from './lib/firebase';
+import type { UserProfileRecord } from './types/account';
+import { clearScopedLocalStorageForUser, getUserInitials } from './utils/accountLogic';
 import {
   clearNativePendingBounce,
   clearNativePendingStudyLaunch,
@@ -305,6 +312,7 @@ function StudyApp() {
   } | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const [userProfile, setUserProfile] = useState<UserProfileRecord | null>(null);
   const [tutorOpen, setTutorOpen] = useState(false);
   const [dismissedDefaultIds, setDismissedDefaultIds] = useState<string[]>(() =>
     Array.from(loadDismissedDefaultIds())
@@ -534,9 +542,13 @@ function StudyApp() {
 
         try {
           // Do not let a transient profile update failure wipe or block course hydration
-          await syncUserProfile(nextUser).catch((err) => {
+          const syncedProfile = await syncUserProfile(nextUser).catch((err) => {
             console.warn('Profile sync skipped:', err);
+            return null;
           });
+          if (syncedProfile) {
+            setUserProfile(syncedProfile);
+          }
           const [cloudCourses, cloudProgress, cloudAppState] = await Promise.all([
             fetchUserCoursesFromFirestore(nextUser.uid),
             fetchUserProgressMap(nextUser.uid),
@@ -784,6 +796,7 @@ function StudyApp() {
           setLoadingCourses(false);
         }
       } else {
+        setUserProfile(null);
         setSyncState('guest');
         setSyncError(null);
         const guest = loadGuestState();
@@ -2147,7 +2160,41 @@ function StudyApp() {
       await flushCloudAppState(false).catch(() => {});
     }
     setAccountModalOpen(false);
+    setUserProfile(null);
     await signOutAccount();
+  }
+
+  async function handleSaveUserProfile(patch: {
+    displayName: string;
+    bio: string;
+    studyGoal: string;
+    dailyGoalMinutes: number;
+    avatarColor: string;
+    photoURL: string;
+  }): Promise<UserProfileRecord> {
+    if (!user) {
+      throw new Error('Please sign in first.');
+    }
+    await updateAccountDisplayName(patch.displayName);
+    const saved = await updateUserProfileInFirestore(user, patch);
+    setUserProfile(saved);
+    return saved;
+  }
+
+  function handleUserReloaded(updatedUser: User) {
+    setUser(updatedUser);
+  }
+
+  async function handleDeleteUserAccount() {
+    if (!user) return;
+    const uid = user.uid;
+    await deleteAllUserDataFromFirestore(uid);
+    clearScopedLocalStorageForUser(uid);
+    clearUserActivity(uid);
+    await deleteCurrentAuthAccount();
+    setUserProfile(null);
+    setUser(null);
+    setAccountModalOpen(false);
   }
 
   async function handleCheckForUpdates() {
@@ -2241,7 +2288,7 @@ function StudyApp() {
     <CloudSyncCard
       isSignedIn={Boolean(user)}
       userEmail={user?.email}
-      userName={user?.displayName}
+      userName={userProfile?.displayName || user?.displayName}
       syncState={syncState}
       lastSyncedAt={lastSyncedAt}
       syncError={syncError}
@@ -2345,15 +2392,35 @@ function StudyApp() {
               <button
                 type="button"
                 onClick={() => setAccountModalOpen(true)}
-                className="glass-pill inline-flex items-center gap-2 px-3.5 py-2 min-h-[40px] text-[#182230] text-xs font-semibold rounded-2xl hover:bg-white/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                title={`Account & Cloud Sync (${user.email || user.displayName || 'Learner'})`}
+                className="glass-pill inline-flex items-center gap-2 pl-2 pr-3.5 py-1.5 min-h-[40px] text-[#182230] text-xs font-semibold rounded-2xl hover:bg-white/60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                title={`Account & Cloud Sync (${user.email || userProfile?.displayName || user.displayName || 'Learner'})`}
               >
-                <Cloud
-                  className={`w-3.5 h-3.5 ${syncState === 'synced' ? 'text-[#1D4ED8]' : 'text-[#182230]/60'}`}
-                  aria-hidden="true"
-                />
-                <span className="max-w-[120px] truncate">
-                  {user.displayName?.split(' ')[0] || 'Account'}
+                {(() => {
+                  const headerPhoto =
+                    userProfile?.photoURL !== undefined
+                      ? userProfile.photoURL
+                      : user.photoURL || '';
+                  if (headerPhoto && /^https:\/\//i.test(headerPhoto)) {
+                    return (
+                      <img
+                        src={headerPhoto}
+                        alt=""
+                        className="w-6 h-6 rounded-full object-cover border border-white/80 shrink-0"
+                      />
+                    );
+                  }
+                  return (
+                    <span
+                      className="w-6 h-6 rounded-full text-white text-[10px] font-bold flex items-center justify-center shrink-0"
+                      style={{ backgroundColor: userProfile?.avatarColor || '#1D4ED8' }}
+                      aria-hidden="true"
+                    >
+                      {getUserInitials(userProfile?.displayName || user.displayName, user.email)}
+                    </span>
+                  );
+                })()}
+                <span className="max-w-[110px] truncate">
+                  {(userProfile?.displayName || user.displayName)?.split(' ')[0] || 'Account'}
                 </span>
               </button>
             ) : (
@@ -2737,33 +2804,23 @@ function StudyApp() {
       {authModalOpen && <AuthModal onClose={() => setAuthModalOpen(false)} />}
 
       {accountModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Account and Cloud Sync"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/38 backdrop-blur-md pt-[calc(1rem+var(--safe-top))] pb-[calc(1rem+var(--safe-bottom))] pl-[calc(1rem+var(--safe-left))] pr-[calc(1rem+var(--safe-right))]"
-          onClick={() => setAccountModalOpen(false)}
-        >
-          <div
-            className="glass-modal w-full max-w-2xl max-h-[calc(100dvh-2rem-var(--safe-top)-var(--safe-bottom))] flex flex-col rounded-3xl overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between px-4 sm:px-5 pt-4 pb-3 border-b border-white/60 shrink-0 bg-white/30 backdrop-blur-md">
-              <p className="text-sm font-bold text-[#182230]">Account & Reinstall Backup</p>
-              <button
-                type="button"
-                aria-label="Close account dialog"
-                onClick={() => setAccountModalOpen(false)}
-                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-[#182230]/60 hover:text-[#182230] hover:bg-[#182230]/8 cursor-pointer"
-              >
-                <X className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
-            <div className="overflow-y-auto overscroll-contain min-h-0 flex-1 p-4 sm:p-5">
-              {syncCardNode}
-            </div>
-          </div>
-        </div>
+        <AccountModal
+          user={user}
+          profile={userProfile}
+          summary={{
+            coursesCount: courses.length,
+            lessonsMastered: metrics.lessonsPassed,
+            quizAttemptsCount: metrics.totalQuizAttempts,
+            focusStreakDays: focusLockStatus.unlockedStreakDays,
+          }}
+          syncSlot={syncCardNode}
+          onClose={() => setAccountModalOpen(false)}
+          onOpenAuth={() => setAuthModalOpen(true)}
+          onSignOut={handleSignOutSafe}
+          onSaveProfile={handleSaveUserProfile}
+          onUserReloaded={handleUserReloaded}
+          onDeleteAccount={handleDeleteUserAccount}
+        />
       )}
 
       {notifToast && (

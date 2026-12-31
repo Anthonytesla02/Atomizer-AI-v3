@@ -1,7 +1,8 @@
-import { AlertCircle, Lock, Mail, User, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Eye, EyeOff, Lock, Mail, User, X } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import {
   formatAuthError,
+  resetPasswordForEmail,
   signInWithEmail,
   signInWithGoogle,
   signUpWithEmail,
@@ -16,12 +17,15 @@ export function AuthModal({ onClose }: AuthModalProps) {
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [resetNotice, setResetNotice] = useState<string | null>(null);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    setResetNotice(null);
 
     if (!email.trim() || !password) {
       setError('Please enter your email address and password.');
@@ -50,10 +54,33 @@ export function AuthModal({ onClose }: AuthModalProps) {
 
   async function handleGoogleSignIn() {
     setError(null);
+    setResetNotice(null);
     setSubmitting(true);
     try {
       await signInWithGoogle();
       onClose();
+    } catch (err: unknown) {
+      const msg = formatAuthError(err);
+      if (msg) setError(msg);
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleForgotPassword() {
+    setError(null);
+    setResetNotice(null);
+    const trimmed = email.trim();
+    if (!trimmed) {
+      setError('Enter your email address above, then tap Forgot password?.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await resetPasswordForEmail(trimmed);
+      setResetNotice(
+        `If an account exists for ${trimmed}, a password reset link has been sent to that email.`
+      );
     } catch (err: unknown) {
       const msg = formatAuthError(err);
       if (msg) setError(msg);
@@ -99,6 +126,7 @@ export function AuthModal({ onClose }: AuthModalProps) {
             onClick={() => {
               setMode('signup');
               setError(null);
+              setResetNotice(null);
             }}
             className={`flex-1 px-4 py-2 min-h-[40px] text-xs font-semibold rounded-lg cursor-pointer ${
               mode === 'signup'
@@ -115,6 +143,7 @@ export function AuthModal({ onClose }: AuthModalProps) {
             onClick={() => {
               setMode('signin');
               setError(null);
+              setResetNotice(null);
             }}
             className={`flex-1 px-4 py-2 min-h-[40px] text-xs font-semibold rounded-lg cursor-pointer ${
               mode === 'signin'
@@ -133,6 +162,16 @@ export function AuthModal({ onClose }: AuthModalProps) {
           >
             <AlertCircle className="w-4 h-4 text-[#1D4ED8] shrink-0 mt-0.5" aria-hidden="true" />
             <span>{error}</span>
+          </div>
+        )}
+
+        {resetNotice && (
+          <div
+            role="status"
+            className="flex items-start gap-2.5 p-3.5 rounded-xl bg-[#1D4ED8]/8 border border-[#1D4ED8]/20 text-xs text-[#182230] leading-relaxed"
+          >
+            <CheckCircle2 className="w-4 h-4 text-[#1D4ED8] shrink-0 mt-0.5" aria-hidden="true" />
+            <span>{resetNotice}</span>
           </div>
         )}
 
@@ -183,9 +222,21 @@ export function AuthModal({ onClose }: AuthModalProps) {
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="auth-password" className="block text-xs font-semibold text-[#182230]">
-              Password
-            </label>
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="auth-password" className="block text-xs font-semibold text-[#182230]">
+                Password
+              </label>
+              {mode === 'signin' && (
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => void handleForgotPassword()}
+                  className="text-xs font-medium text-[#1D4ED8] hover:underline disabled:opacity-50 cursor-pointer"
+                >
+                  Forgot password?
+                </button>
+              )}
+            </div>
             <div className="relative">
               <Lock
                 className="w-4 h-4 text-[#182230]/45 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -193,15 +244,27 @@ export function AuthModal({ onClose }: AuthModalProps) {
               />
               <input
                 id="auth-password"
-                type="password"
+                type={showPassword ? 'text' : 'password'}
                 autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                 required
                 minLength={6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="At least 6 characters"
-                className="w-full min-h-[44px] pl-10 pr-4 bg-[#F7F8FA] border border-[#182230]/15 rounded-xl text-sm text-[#182230] placeholder:text-[#182230]/45 focus:outline-none focus:border-[#1D4ED8]"
+                className="w-full min-h-[44px] pl-10 pr-11 bg-[#F7F8FA] border border-[#182230]/15 rounded-xl text-sm text-[#182230] placeholder:text-[#182230]/45 focus:outline-none focus:border-[#1D4ED8]"
               />
+              <button
+                type="button"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                onClick={() => setShowPassword((v) => !v)}
+                className="absolute right-2 top-1/2 -translate-y-1/2 min-h-[34px] min-w-[34px] flex items-center justify-center rounded-lg text-[#182230]/50 hover:text-[#182230] cursor-pointer"
+              >
+                {showPassword ? (
+                  <EyeOff className="w-4 h-4" aria-hidden="true" />
+                ) : (
+                  <Eye className="w-4 h-4" aria-hidden="true" />
+                )}
+              </button>
             </div>
           </div>
 

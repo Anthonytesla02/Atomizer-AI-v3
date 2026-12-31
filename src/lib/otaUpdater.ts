@@ -169,11 +169,17 @@ export async function checkForOtaUpdate(): Promise<OtaCheckResult> {
         usedNative = true;
       } catch (nativeErr) {
         const msg = nativeErr instanceof Error ? nativeErr.message : String(nativeErr);
-        const isMissingMethod =
-          msg.includes('not implemented') || msg.includes('Unimplemented') || msg.includes('OtaUpdater');
-        if (!isMissingMethod) {
+        const canFallbackToFetch =
+          msg.includes('not implemented') ||
+          msg.includes('Unimplemented') ||
+          msg.includes('OtaUpdater') ||
+          msg.includes('Already connected') ||
+          msg.includes('IllegalStateException');
+        if (!canFallbackToFetch) {
           throw nativeErr;
         }
+        // Older APKs hit HttpURLConnection "Already connected" inside native fetchManifest;
+        // fall back cleanly to CORS-enabled fetch().
       }
     }
 

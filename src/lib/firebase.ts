@@ -4,14 +4,24 @@ import { initializeApp } from 'firebase/app';
 import {
   browserLocalPersistence,
   createUserWithEmailAndPassword,
+  deleteUser,
+  EmailAuthProvider,
   getAuth,
   GoogleAuthProvider,
+  linkWithCredential,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
+  reload,
+  sendEmailVerification,
+  sendPasswordResetEmail,
   setPersistence,
   signInWithCredential,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updatePassword,
   updateProfile,
+  verifyBeforeUpdateEmail,
 } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
@@ -141,6 +151,8 @@ export async function signUpWithEmail(name: string, email: string, password: str
   if (cleanName) {
     await updateProfile(credential.user, { displayName: cleanName });
   }
+  // Best-effort initial verification email without blocking signup completion
+  void sendEmailVerification(credential.user).catch(() => {});
   recordUserActivity(credential.user.uid);
   return credential;
 }
@@ -150,6 +162,101 @@ export async function signInWithEmail(email: string, password: string) {
   const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
   recordUserActivity(credential.user.uid);
   return credential;
+}
+
+export async function resetPasswordForEmail(email: string) {
+  await sendPasswordResetEmail(auth, email.trim());
+}
+
+export async function resendVerificationEmail() {
+  const current = auth.currentUser;
+  if (!current) {
+    throw new Error('Please sign in first.');
+  }
+  await sendEmailVerification(current);
+}
+
+export async function reloadCurrentUser() {
+  const current = auth.currentUser;
+  if (!current) return null;
+  await reload(current);
+  return auth.currentUser;
+}
+
+export async function updateAccountDisplayName(displayName: string) {
+  const current = auth.currentUser;
+  if (!current) {
+    throw new Error('Please sign in first.');
+  }
+  const cleaned = displayName.trim().slice(0, 120);
+  await updateProfile(current, { displayName: cleaned });
+  return current;
+}
+
+export async function reauthenticateCurrentUser(options?: { currentPassword?: string }) {
+  const current = auth.currentUser;
+  if (!current) {
+    throw new Error('Please sign in first.');
+  }
+  const providers = current.providerData.map((p) => p.providerId);
+  if (options?.currentPassword && current.email && providers.includes('password')) {
+    const cred = EmailAuthProvider.credential(current.email, options.currentPassword);
+    await reauthenticateWithCredential(current, cred);
+    return;
+  }
+  if (providers.includes('google.com')) {
+    if (Capacitor.isNativePlatform()) {
+      const result = await FirebaseAuthentication.signInWithGoogle();
+      const idToken = result.credential?.idToken;
+      if (!idToken) {
+        throw new Error('Google Sign-In did not return an ID token.');
+      }
+      const cred = GoogleAuthProvider.credential(idToken);
+      await reauthenticateWithCredential(current, cred);
+      return;
+    }
+    await reauthenticateWithPopup(current, googleProvider);
+    return;
+  }
+  if (providers.includes('password') && current.email) {
+    throw new Error('Please enter your current password to confirm this change.');
+  }
+}
+
+export async function changeAccountPassword(currentPassword: string, newPassword: string) {
+  const current = auth.currentUser;
+  if (!current || !current.email) {
+    throw new Error('Please sign in with your email account first.');
+  }
+  await reauthenticateCurrentUser({ currentPassword });
+  await updatePassword(current, newPassword);
+}
+
+export async function linkPasswordToCurrentAccount(newPassword: string) {
+  const current = auth.currentUser;
+  if (!current || !current.email) {
+    throw new Error('No email address found on this account.');
+  }
+  await reauthenticateCurrentUser();
+  const cred = EmailAuthProvider.credential(current.email, newPassword);
+  await linkWithCredential(current, cred);
+}
+
+export async function requestAccountEmailChange(currentPassword: string, newEmail: string) {
+  const current = auth.currentUser;
+  if (!current || !current.email) {
+    throw new Error('Please sign in first.');
+  }
+  await reauthenticateCurrentUser({ currentPassword });
+  await verifyBeforeUpdateEmail(current, newEmail.trim());
+}
+
+export async function deleteCurrentAuthAccount() {
+  const current = auth.currentUser;
+  if (!current) {
+    throw new Error('Please sign in first.');
+  }
+  await deleteUser(current);
 }
 
 export async function signOutAccount(uid?: string) {
@@ -193,12 +300,27 @@ export function formatAuthError(err: unknown): string {
   if (raw.includes('auth/weak-password')) {
     return 'Please choose a password with at least 6 characters.';
   }
+  if (raw.includes('auth/too-many-requests')) {
+    return 'Too many failed attempts. Please wait a minute or use Forgot password? below.';
+  }
+  if (raw.includes('auth/requires-recent-login')) {
+    return 'For your security, please verify your password or Google account and try again.';
+  }
+  if (raw.includes('auth/provider-already-linked')) {
+    return 'Email & Password sign-in is already enabled on this account.';
+  }
+  if (raw.includes('auth/credential-already-in-use')) {
+    return 'This email or sign-in method is already linked to another account.';
+  }
+  if (raw.includes('auth/network-request-failed')) {
+    return 'Network error. Check your internet connection and try again.';
+  }
   if (
     raw.includes('auth/invalid-credential') ||
     raw.includes('auth/wrong-password') ||
     raw.includes('auth/user-not-found')
   ) {
-    return 'Incorrect email or password. Please check and try again.';
+    return 'Incorrect email or password. If you have not created an account in this updated app yet, switch to Create Account—or tap Forgot password? below.';
   }
   if (raw.includes('auth/unauthorized-domain')) {
     return 'This domain is not authorized for web popup sign-in. Add it in Firebase Console -> Authentication -> Settings -> Authorized domains.';

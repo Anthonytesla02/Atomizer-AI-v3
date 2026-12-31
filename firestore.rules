@@ -32,12 +32,20 @@ service cloud.firestore {
 
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'bio', 'studyGoal',
+          'dailyGoalMinutes', 'avatarColor', 'photoURL', 'createdAt', 'updatedAt'
+        ])
         && isValidId(data.uid)
         && data.uid == userId
         && data.uid == request.auth.uid
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120
+        && (!('bio' in data) || (data.bio is string && data.bio.size() <= 240))
+        && (!('studyGoal' in data) || (data.studyGoal is string && data.studyGoal.size() <= 80))
+        && (!('dailyGoalMinutes' in data) || (data.dailyGoalMinutes is int && data.dailyGoalMinutes >= 5 && data.dailyGoalMinutes <= 240))
+        && (!('avatarColor' in data) || (data.avatarColor is string && data.avatarColor.matches('^#[0-9a-fA-F]{6}$')))
+        && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 600 && (data.photoURL.size() == 0 || data.photoURL.matches('^https://.*'))))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -159,8 +167,11 @@ service cloud.firestore {
         && isValidUserProfile(incoming(), userId)
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
-      allow delete: if false;
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'email', 'bio', 'studyGoal',
+          'dailyGoalMinutes', 'avatarColor', 'photoURL', 'updatedAt'
+        ]);
+      allow delete: if isValidId(userId) && isOwner(userId);
 
       match /progress/{courseId} {
         allow get: if isValidId(userId) && isValidId(courseId) && isOwner(userId);

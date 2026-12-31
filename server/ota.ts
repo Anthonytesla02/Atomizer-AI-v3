@@ -273,7 +273,29 @@ export function registerOtaRoutes(app: Express): void {
     });
   }
 
+  const setOtaCorsHeaders = (res: { setHeader: (name: string, value: string) => void }) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Cache-Control');
+  };
+
+  app.options('/api/ota/manifest', (_req, res) => {
+    setOtaCorsHeaders(res);
+    res.status(204).end();
+  });
+
+  app.options('/api/ota/health', (_req, res) => {
+    setOtaCorsHeaders(res);
+    res.status(204).end();
+  });
+
+  app.options('/api/ota/bundles/:filename', (_req, res) => {
+    setOtaCorsHeaders(res);
+    res.status(204).end();
+  });
+
   app.get('/api/ota/manifest', async (req, res) => {
+    setOtaCorsHeaders(res);
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
     res.setHeader('X-Content-Type-Options', 'nosniff');
 
@@ -317,6 +339,7 @@ export function registerOtaRoutes(app: Express): void {
   });
 
   app.get('/api/ota/bundles/:filename', async (req, res) => {
+    setOtaCorsHeaders(res);
     const filename = String(req.params.filename || '').trim();
     if (!isSafeBundleFilename(filename)) {
       res.status(400).json({ error: 'Invalid bundle filename.' });
@@ -345,6 +368,7 @@ export function registerOtaRoutes(app: Express): void {
   });
 
   app.get('/api/ota/health', async (_req, res) => {
+    setOtaCorsHeaders(res);
     const manual = readManualManifest();
     const auto = manual ? null : await ensureAutoDistBundle();
     const active = manual ?? auto?.manifest ?? null;

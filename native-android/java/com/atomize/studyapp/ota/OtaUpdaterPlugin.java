@@ -139,9 +139,7 @@ public class OtaUpdaterPlugin extends Plugin {
         executor.execute(() -> {
             HttpURLConnection conn = null;
             try {
-                conn = openConnectionWithRedirects(rawUrl, 15000, 25000, "application/json");
-                conn.setUseCaches(false);
-                conn.setRequestProperty("Cache-Control", "no-cache");
+                conn = openConnectionWithRedirects(rawUrl, 15000, 25000, "application/json", true);
 
                 int status = conn.getResponseCode();
                 InputStream stream = status >= 200 && status < 300
@@ -353,7 +351,8 @@ public class OtaUpdaterPlugin extends Plugin {
             String urlString,
             int connectTimeoutMs,
             int readTimeoutMs,
-            String acceptHeader
+            String acceptHeader,
+            boolean noCache
     ) throws Exception {
         String current = urlString;
         for (int hop = 0; hop < 5; hop++) {
@@ -366,6 +365,10 @@ public class OtaUpdaterPlugin extends Plugin {
             conn.setReadTimeout(readTimeoutMs);
             conn.setInstanceFollowRedirects(false);
             conn.setRequestMethod("GET");
+            if (noCache) {
+                conn.setUseCaches(false);
+                conn.setRequestProperty("Cache-Control", "no-cache");
+            }
             conn.setRequestProperty("User-Agent", "AtomizeAndroid/" + getNativeVersionName(getContext()));
             if (acceptHeader != null && !acceptHeader.isEmpty()) {
                 conn.setRequestProperty("Accept", acceptHeader);
@@ -409,7 +412,7 @@ public class OtaUpdaterPlugin extends Plugin {
     }
 
     private String downloadWithSha256(String urlString, File destFile, long fallbackTotalBytes) throws Exception {
-        HttpURLConnection conn = openConnectionWithRedirects(urlString, CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS, "application/zip");
+        HttpURLConnection conn = openConnectionWithRedirects(urlString, CONNECT_TIMEOUT_MS, READ_TIMEOUT_MS, "application/zip", false);
 
         try {
             int status = conn.getResponseCode();

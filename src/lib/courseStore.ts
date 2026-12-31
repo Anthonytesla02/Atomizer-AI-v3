@@ -29,35 +29,171 @@ import { sanitizeCourseProgressForCloud, stripUndefinedDeep } from '../utils/pro
 import type { SavedStudySession } from '../utils/sessionPersistence';
 import { sanitizeDocId } from '../utils/studyLogic';
 
-export async function syncUserProfile(user: User): Promise<void> {
+import type { UserProfileRecord } from '../types/account';
+import { sanitizeProfilePatch } from '../utils/accountLogic';
+
+function mapProfileDoc(uid: string, data: Record<string, unknown>): UserProfileRecord {
+  const toIso = (val: unknown): string | undefined => {
+    if (typeof (val as { toDate?: () => Date })?.toDate === 'function') {
+      return (val as { toDate: () => Date }).toDate().toISOString();
+    }
+    return typeof val === 'string' && val ? val : undefined;
+  };
+  return {
+    uid: String(data.uid || uid),
+    email: String(data.email || ''),
+    displayName: String(data.displayName || 'Learner'),
+    ...(typeof data.bio === 'string' ? { bio: data.bio } : {}),
+    ...(typeof data.studyGoal === 'string' ? { studyGoal: data.studyGoal } : {}),
+    ...(typeof data.dailyGoalMinutes === 'number' ? { dailyGoalMinutes: data.dailyGoalMinutes } : {}),
+    ...(typeof data.avatarColor === 'string' ? { avatarColor: data.avatarColor } : {}),
+    ...(typeof data.photoURL === 'string' ? { photoURL: data.photoURL } : {}),
+    createdAt: toIso(data.createdAt),
+    updatedAt: toIso(data.updatedAt),
+  };
+}
+
+export async function fetchUserProfile(uid: string): Promise<UserProfileRecord | null> {
+  const path = `users/${uid}`;
+  try {
+    const snap = await getDoc(doc(db, 'users', uid));
+    if (!snap.exists()) return null;
+    return mapProfileDoc(uid, snap.data() as Record<string, unknown>);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.GET, path);
+  }
+}
+
+export async function syncUserProfile(user: User): Promise<UserProfileRecord> {
   const path = `users/${user.uid}`;
   try {
     const userRef = doc(db, 'users', user.uid);
     const snap = await getDoc(userRef);
-    const displayName = (user.displayName || user.email?.split('@')[0] || 'Learner').slice(0, 120);
     const email = (user.email || '').slice(0, 254);
+    const safePhoto =
+      typeof user.photoURL === 'string' && /^https:\/\//i.test(user.photoURL)
+        ? user.photoURL.slice(0, 600)
+        : undefined;
 
     if (!snap.exists()) {
-      await setDoc(userRef, {
+      const displayName = (user.displayName || user.email?.split('@')[0] || 'Learner').slice(0, 120);
+      const payload: Record<string, unknown> = {
         uid: user.uid,
         email,
         displayName,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-      });
-    } else {
-      await setDoc(
-        userRef,
-        {
-          uid: user.uid,
-          email,
-          displayName,
-          createdAt: snap.data().createdAt,
-          updatedAt: serverTimestamp(),
-        },
-        { merge: true }
-      );
+      };
+      if (safePhoto) {
+        payload.photoURL = safePhoto;
+      }
+      await setDoc(userRef, payload);
+      return {
+        uid: user.uid,
+        email,
+        displayName,
+        ...(safePhoto ? { photoURL: safePhoto } : {}),
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
     }
+
+    const existing = snap.data() as Record<string, unknown>;
+    const displayName = (
+      (typeof existing.displayName === 'string' && existing.displayName.trim()) ||
+      user.displayName ||
+      user.email?.split('@')[0] ||
+      'Learner'
+    ).slice(0, 120);
+
+    const nextPayload: Record<string, unknown> = {
+      uid: user.uid,
+      email,
+      displayName,
+      createdAt: existing.createdAt,
+      updatedAt: serverTimestamp(),
+    };
+    if (safePhoto && existing.photoURL === undefined) {
+      nextPayload.photoURL = safePhoto;
+    }
+    await setDoc(userRef, nextPayload, { merge: true });
+    return mapProfileDoc(user.uid, {
+      ...existing,
+      uid: user.uid,
+      email,
+      displayName,
+      ...(safePhoto && existing.photoURL === undefined ? { photoURL: safePhoto } : {}),
+      updatedAt: new Date().toISOString(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function updateUserProfileInFirestore(
+  user: User,
+  patch: Partial<
+    Pick<
+      UserProfileRecord,
+      'displayName' | 'bio' | 'studyGoal' | 'dailyGoalMinutes' | 'avatarColor' | 'photoURL'
+    >
+  >
+): Promise<UserProfileRecord> {
+  const path = `users/${user.uid}`;
+  try {
+    const userRef = doc(db, 'users', user.uid);
+    const snap = await getDoc(userRef);
+    const cleanPatch = sanitizeProfilePatch(patch);
+    const email = (user.email || '').slice(0, 254);
+
+    if (!snap.exists()) {
+      const displayName = (
+        cleanPatch.displayName ||
+        user.displayName ||
+        user.email?.split('@')[0] ||
+        'Learner'
+      ).slice(0, 120);
+      const payload: Record<string, unknown> = {
+        uid: user.uid,
+        email,
+        displayName,
+        ...cleanPatch,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      };
+      await setDoc(userRef, stripUndefinedDeep(payload));
+      return {
+        uid: user.uid,
+        email,
+        displayName,
+        ...cleanPatch,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+    }
+
+    const existing = snap.data() as Record<string, unknown>;
+    const displayName = (
+      cleanPatch.displayName ||
+      String(existing.displayName || user.displayName || 'Learner')
+    ).slice(0, 120);
+    const merged: Record<string, unknown> = {
+      ...cleanPatch,
+      uid: user.uid,
+      email,
+      displayName,
+      createdAt: existing.createdAt,
+      updatedAt: serverTimestamp(),
+    };
+    await setDoc(userRef, stripUndefinedDeep(merged), { merge: true });
+    return mapProfileDoc(user.uid, {
+      ...existing,
+      ...cleanPatch,
+      uid: user.uid,
+      email,
+      displayName,
+      updatedAt: new Date().toISOString(),
+    });
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path);
   }
@@ -262,7 +398,7 @@ export async function deleteCourseFromFirestore(uid: string, courseId: string): 
   const path = `courses/${cleanCourseId}`;
   try {
     const lessonsSnap = await getDocs(
-      query(collection(db, 'courses', cleanCourseId, 'lessons'), where('ownerId', '==', uid), limit(300))
+      query(collection(db, 'courses', cleanCourseId, 'lessons'), where('ownerId', '==', uid), limit(450))
     );
     const docs = lessonsSnap.docs;
     const CHUNK = 200;
@@ -280,6 +416,34 @@ export async function deleteCourseFromFirestore(uid: string, courseId: string): 
       await deleteDoc(doc(db, 'courses', cleanCourseId));
     }
     await deleteDoc(doc(db, 'users', uid, 'progress', cleanCourseId)).catch(() => {});
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export async function deleteAllUserDataFromFirestore(uid: string): Promise<void> {
+  const path = `users/${uid}`;
+  try {
+    const coursesSnap = await getDocs(
+      query(collection(db, 'courses'), where('ownerId', '==', uid), limit(50))
+    );
+    for (const cDoc of coursesSnap.docs) {
+      await deleteCourseFromFirestore(uid, cDoc.id);
+    }
+
+    const progressSnap = await getDocs(
+      query(collection(db, 'users', uid, 'progress'), limit(50))
+    );
+    if (progressSnap.docs.length > 0) {
+      const batch = writeBatch(db);
+      for (const pDoc of progressSnap.docs) {
+        batch.delete(pDoc.ref);
+      }
+      await batch.commit();
+    }
+
+    await deleteDoc(doc(db, 'users', uid, 'settings', 'appState')).catch(() => {});
+    await deleteDoc(doc(db, 'users', uid)).catch(() => {});
   } catch (err) {
     handleFirestoreError(err, OperationType.DELETE, path);
   }
