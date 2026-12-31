@@ -181,7 +181,7 @@ export async function upgradeDefaultCourseIfNeeded(
   const path = `courses/${courseId}`;
   try {
     const existingSnap = await getDocs(
-      query(collection(db, 'courses', courseId, 'lessons'), where('ownerId', '==', uid), limit(300))
+      query(collection(db, 'courses', courseId, 'lessons'), where('ownerId', '==', uid), limit(450))
     );
     const existingIds = new Set(existingSnap.docs.map((d) => d.id));
     const missing = defaultBundle.lessons.filter(
