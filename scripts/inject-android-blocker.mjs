@@ -42,6 +42,7 @@ if (fs.existsSync(mainActivityPath)) {
 
 import android.content.Intent;
 import android.os.Bundle;
+import com.atomize.studyapp.backup.BackupExportPlugin;
 import com.atomize.studyapp.focus.BounceActivity;
 import com.atomize.studyapp.focus.FocusLockPlugin;
 import com.atomize.studyapp.focus.FocusLockPrefs;
@@ -56,6 +57,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(FocusLockPlugin.class);
         registerPlugin(OtaUpdaterPlugin.class);
         registerPlugin(StudyNotificationsPlugin.class);
+        registerPlugin(BackupExportPlugin.class);
         super.onCreate(savedInstanceState);
         OtaUpdaterPlugin.applySavedBundleOnStartup(this, getBridge());
         handleBounceIntent(getIntent());
@@ -190,18 +192,40 @@ if (!manifest.includes('StudyReminderReceiver')) {
 
 fs.writeFileSync(manifestPath, manifest, 'utf8');
 
-// 4. Sync Android versionName with package.json so built-in APK version matches web bundle
+// 4. Sync Android versionName and monotonically increasing versionCode so APK in-place updates work cleanly
 const gradlePath = path.join(root, 'android', 'app', 'build.gradle');
 const pkgPath = path.join(root, 'package.json');
 if (fs.existsSync(gradlePath) && fs.existsSync(pkgPath)) {
   const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
   const appVersion = typeof pkg.version === 'string' && pkg.version.trim() ? pkg.version.trim() : '1.1.0';
+  const rawOverride = Number.parseInt(process.env.ANDROID_VERSION_CODE || '', 10);
+  const rawCiBuild = Number.parseInt(
+    process.env.CM_BUILD_NUMBER || process.env.BUILD_NUMBER || process.env.GITHUB_RUN_NUMBER || '',
+    10
+  );
+  const computedVersionCode =
+    Number.isFinite(rawOverride) && rawOverride >= 1
+      ? rawOverride
+      : Number.isFinite(rawCiBuild) && rawCiBuild >= 1
+        ? 100 + rawCiBuild
+        : Number.isFinite(Number(pkg.androidVersionCode)) && Number(pkg.androidVersionCode) >= 1
+          ? Math.floor(Number(pkg.androidVersionCode))
+          : 101;
+
   let gradle = fs.readFileSync(gradlePath, 'utf8');
+  let changed = false;
+  if (/versionCode\s+\d+/.test(gradle)) {
+    gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${computedVersionCode}`);
+    changed = true;
+  }
   if (/versionName\s+["'][^"']+["']/.test(gradle)) {
     gradle = gradle.replace(/versionName\s+["'][^"']+["']/, `versionName "${appVersion}"`);
+    changed = true;
+  }
+  if (changed) {
     fs.writeFileSync(gradlePath, gradle, 'utf8');
-    console.log(`Synced Android versionName to "${appVersion}".`);
+    console.log(`Synced Android versionName="${appVersion}", versionCode=${computedVersionCode}.`);
   }
 }
 
-console.log('Successfully injected Atomize Daily Focus Lock native Android blocker.');
+console.log('Successfully injected Atomize native Android plugins (Focus Lock, OTA, Notifications, Backup Export).');

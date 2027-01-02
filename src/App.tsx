@@ -40,6 +40,7 @@ import {
   updateUserProfileInFirestore,
   upgradeDefaultCourseIfNeeded,
 } from './lib/courseStore';
+import { exportBackupJsonFile, type BackupExportResult } from './lib/backupDownload';
 import {
   auth,
   clearUserActivity,
@@ -2048,34 +2049,40 @@ function StudyApp() {
     setSyncError(null);
   }
 
-  function handleExportBackup() {
-    const customCourses = user
-      ? courses
-          .filter((c) => !DEFAULT_BUNDLE_IDS.has(c.id) && !Array.from(DEFAULT_BUNDLE_IDS).some((base) => c.id.startsWith(`${base}-`)))
-          .map((c) => ({ course: c, lessons: lessonsByCourse[c.id] || [] }))
-          .filter((b) => b.lessons.length > 0)
-      : extraGuestCourses;
+  async function handleExportBackup(): Promise<BackupExportResult> {
+    try {
+      const customCourses = user
+        ? courses
+            .filter(
+              (c) =>
+                !DEFAULT_BUNDLE_IDS.has(c.id) &&
+                !Array.from(DEFAULT_BUNDLE_IDS).some((base) => c.id.startsWith(`${base}-`))
+            )
+            .map((c) => ({ course: c, lessons: lessonsByCourse[c.id] || [] }))
+            .filter((b) => b.lessons.length > 0)
+        : extraGuestCourses;
 
-    const envelope = buildBackupEnvelope({
-      accountEmail: user?.email || null,
-      attemptHistory,
-      focusLockState,
-      lastSession: lastSavedSessionRef.current,
-      dismissedDefaultCourseIds: dismissedDefaultIds,
-      progressMap: progressMapRef.current,
-      customCourses,
-    });
+      const envelope = buildBackupEnvelope({
+        accountEmail: user?.email || null,
+        attemptHistory,
+        focusLockState,
+        lastSession: lastSavedSessionRef.current,
+        dismissedDefaultCourseIds: dismissedDefaultIds,
+        progressMap: progressMapRef.current,
+        customCourses,
+      });
 
-    const blob = new Blob([JSON.stringify(envelope, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    const dateStamp = new Date().toISOString().slice(0, 10);
-    link.href = url;
-    link.download = `atomize-backup-${dateStamp}.json`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      const filename = `atomize-backup-${dateStamp}.json`;
+      const jsonText = JSON.stringify(envelope, null, 2);
+      return await exportBackupJsonFile(filename, jsonText);
+    } catch (err) {
+      const rawMsg = err instanceof Error ? err.message : 'Unexpected export error';
+      return {
+        ok: false,
+        message: `Could not create backup file (${rawMsg}).`,
+      };
+    }
   }
 
   async function handleImportBackup(

@@ -92,6 +92,10 @@ workflows:
                 fs.writeFileSync("app/build.gradle", g);
               }
             '
+          else
+            echo "WARNING: No persistent signing keystore (CM_KEYSTORE_PATH / ANDROID_KEYSTORE_BASE64) is configured."
+            echo "Android will refuse to install this APK over an older build signed with a different key."
+            echo "Configure a persistent keystore in Codemagic to enable seamless in-place APK updates."
           fi
           chmod +x gradlew
           ./gradlew assembleDebug

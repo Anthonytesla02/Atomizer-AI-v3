@@ -2,6 +2,7 @@ import {
   CheckCircle2,
   Cloud,
   CloudOff,
+  Copy,
   Download,
   LogIn,
   LogOut,
@@ -10,6 +11,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { type ReactNode, useRef, useState } from 'react';
+import type { BackupExportResult } from '../lib/backupDownload';
 
 export type CloudSyncState = 'idle' | 'syncing' | 'synced' | 'offline' | 'guest' | 'error';
 
@@ -29,7 +31,7 @@ export interface CloudSyncCardProps {
   onSignIn: () => void;
   onSignOut?: () => void;
   onSyncNow: () => Promise<void>;
-  onExportBackup: () => void;
+  onExportBackup: () => Promise<BackupExportResult>;
   onImportBackup: (fileText: string) => Promise<{ ok: boolean; message: string }>;
   onRefreshFromCloud: () => Promise<void>;
   compact?: boolean;
@@ -67,7 +69,8 @@ export function CloudSyncCard({
 }: CloudSyncCardProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [statusMessage, setStatusMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
-  const [busy, setBusy] = useState<'sync' | 'import' | 'refresh' | null>(null);
+  const [fallbackBackupJson, setFallbackBackupJson] = useState<string | null>(null);
+  const [busy, setBusy] = useState<'sync' | 'export' | 'import' | 'refresh' | null>(null);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -109,6 +112,39 @@ export function CloudSyncCard({
       setStatusMessage({ kind: 'err', text: 'Could not reach cloud storage right now.' });
     } finally {
       setBusy(null);
+    }
+  };
+
+  const handleExportClick = async () => {
+    setBusy('export');
+    setStatusMessage(null);
+    setFallbackBackupJson(null);
+    try {
+      const res = await onExportBackup();
+      setStatusMessage({ kind: res.ok ? 'ok' : 'err', text: res.message });
+      if (res.fallbackJson) {
+        setFallbackBackupJson(res.fallbackJson);
+      }
+    } catch {
+      setStatusMessage({ kind: 'err', text: 'Could not prepare the backup file right now.' });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleCopyFallback = async () => {
+    if (!fallbackBackupJson) return;
+    try {
+      await navigator.clipboard.writeText(fallbackBackupJson);
+      setStatusMessage({
+        kind: 'ok',
+        text: 'Backup JSON copied to clipboard. Paste it into a notes or .json file to keep it safe.',
+      });
+    } catch {
+      setStatusMessage({
+        kind: 'err',
+        text: 'Could not copy to clipboard automatically. Please try again.',
+      });
     }
   };
 
@@ -232,18 +268,24 @@ export function CloudSyncCard({
 
         <button
           type="button"
-          onClick={() => {
-            onExportBackup();
-            setStatusMessage({
-              kind: 'ok',
-              text: 'Backup file downloaded. Keep it safe for offline restores anytime.',
-            });
-          }}
-          className="min-h-[44px] px-4 py-2.5 bg-white border border-[#182230]/15 text-[#182230] text-xs font-semibold rounded-xl hover:bg-[#F7F8FA] transition-colors inline-flex items-center gap-2 cursor-pointer"
+          disabled={busy !== null}
+          onClick={() => void handleExportClick()}
+          className="min-h-[44px] px-4 py-2.5 bg-white border border-[#182230]/15 text-[#182230] text-xs font-semibold rounded-xl hover:bg-[#F7F8FA] disabled:opacity-60 transition-colors inline-flex items-center gap-2 cursor-pointer"
         >
           <Download className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Export Backup</span>
+          <span>{busy === 'export' ? 'Preparing…' : 'Export Backup'}</span>
         </button>
+
+        {fallbackBackupJson && (
+          <button
+            type="button"
+            onClick={() => void handleCopyFallback()}
+            className="min-h-[44px] px-4 py-2.5 bg-[#1D4ED8]/10 border border-[#1D4ED8]/25 text-[#1D4ED8] text-xs font-semibold rounded-xl hover:bg-[#1D4ED8]/15 transition-colors inline-flex items-center gap-2 cursor-pointer"
+          >
+            <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Copy Backup</span>
+          </button>
+        )}
 
         <button
           type="button"
